@@ -221,6 +221,40 @@ flowchart LR
 | Avaliação do agente | Chamadas à API `/ask`, dataset versionado, métricas de ferramentas/documentos e registro no MLflow |
 | Chaos Lab | Cenários de indisponibilidade, falha de pipeline, evento inválido e atraso local |
 
+## Evidências visuais
+
+As capturas abaixo documentam as principais superfícies operacionais e analíticas da plataforma: catálogo de dados, transformação com dbt, APIs e monitoramento.
+
+### Catálogo e linhagem de dados
+
+![Catálogo dbt da tabela bruta raw.movies](docs/assets/screenshots/dbt-raw-movies-catalog.png)
+
+<p align="center"><em>Catálogo da tabela <code>raw.movies</code>: origem MovieLens, metadados e descrição da camada bruta.</em></p>
+
+![Linhagem dos modelos dbt](docs/assets/screenshots/dbt-lineage.png)
+
+<p align="center"><em>Linhagem dbt das fontes <code>raw</code>, modelos de staging e marts dimensionais consumidos pela camada analítica.</em></p>
+
+### APIs da plataforma
+
+![Documentação da API principal](docs/assets/screenshots/api-principal.png)
+
+<p align="center"><em>API principal: catálogo, filmes em alta, avaliações e recomendações personalizadas.</em></p>
+
+![Documentação da API RAG e MCP](docs/assets/screenshots/api-rag-mcp.png)
+
+<p align="center"><em>API RAG + MCP: busca semântica, recomendações e ferramentas de IA expostas via HTTP.</em></p>
+
+![Documentação da API de observabilidade](docs/assets/screenshots/api-observabilidade.png)
+
+<p align="center"><em>API de observabilidade: healthcheck, métricas operacionais e freshness das fontes de dados.</em></p>
+
+### Observabilidade analítica
+
+![Dashboard DataOps no Power BI](docs/assets/screenshots/power-bi-dataops.png)
+
+<p align="center"><em>Dashboard DataOps no Power BI: volume processado, pipelines monitorados, freshness, falhas, qualidade e histórico de execuções.</em></p>
+
 ## Principais capacidades
 
 - Ingestão do MovieLens no PostgreSQL com `ON CONFLICT`: filmes e links são atualizados; ratings e tags não são duplicados.
