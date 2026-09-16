@@ -1,6 +1,6 @@
 import csv
-from pathlib import Path
 from datetime import datetime, timedelta
+from pathlib import Path
 
 data_dir = Path("I:/Meus_Projetos/Github/CineLake-AI/powerbi/dados")
 data_dir.mkdir(parents=True, exist_ok=True)
@@ -9,11 +9,11 @@ data_dir.mkdir(parents=True, exist_ok=True)
 with open(data_dir / "pipeline_observability.csv", "w", newline="", encoding="utf-8") as f:
     writer = csv.writer(f)
     writer.writerow([
-        "Pipeline_Name", "Layer", "Engine", "Status", "Duration_Sec", 
-        "Duration_Formatted", "Rows_Read", "Rows_Written", "Data_Quality_Tests", 
+        "Pipeline_Name", "Layer", "Engine", "Status", "Duration_Sec",
+        "Duration_Formatted", "Rows_Read", "Rows_Written", "Data_Quality_Tests",
         "Tests_Passed", "Freshness_Hours", "Execution_Date", "Error_Message"
     ])
-    
+
     # 7 dias de execuções realistas
     base_date = datetime.now()
     pipelines = [
@@ -26,7 +26,7 @@ with open(data_dir / "pipeline_observability.csv", "w", newline="", encoding="ut
         ("dbt_fact_ratings_mart", "Gold", "dbt Core", 140, "00:02:20", 100836, 100836, 18, 18, 2.4, ""),
         ("spark_recommendation_hybrid", "Gold / ML", "PySpark", 310, "00:05:10", 610, 610, 14, 14, 3.0, "")
     ]
-    
+
     for days_ago in range(7, -1, -1):
         curr_date = (base_date - timedelta(days=days_ago)).strftime("%Y-%m-%d %H:%M:%S")
         for p in pipelines:
@@ -36,10 +36,10 @@ with open(data_dir / "pipeline_observability.csv", "w", newline="", encoding="ut
             if days_ago == 4 and "ratings_stream" in p[0]:
                 status = "Failed"
                 err = "Kafka connection timeout: retrying with backoff"
-            
+
             writer.writerow([
-                p[0], p[1], p[2], status, p[3], p[4], p[5], p[6], p[7], 
-                p[8] if status == "Success" else p[8] - 1, 
+                p[0], p[1], p[2], status, p[3], p[4], p[5], p[6], p[7],
+                p[8] if status == "Success" else p[8] - 1,
                 p[9] + (days_ago * 0.2), curr_date, err
             ])
 
