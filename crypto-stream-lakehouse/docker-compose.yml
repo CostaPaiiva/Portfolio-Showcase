@@ -67,8 +67,8 @@ services:
 
   # Serviço do MinIO (armazenamento de objetos compatível com Amazon S3 para o Data Lake)
   minio:
-    # Imagem oficial do MinIO com tag de release fixa
-    image: minio/minio:RELEASE.2025-02-28T09-55-16Z
+    # Imagem pública do MinIO mantida pela Chainguard (sem necessidade de login)
+    image: cgr.dev/chainguard/minio:latest
     # Nome fixo do container
     container_name: crypto-minio
     security_opt:
