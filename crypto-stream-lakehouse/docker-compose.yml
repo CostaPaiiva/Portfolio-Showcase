@@ -67,8 +67,8 @@ services:
 
   # Serviço do MinIO (armazenamento de objetos compatível com Amazon S3 para o Data Lake)
   minio:
-    # Imagem oficial do MinIO (via Quay.io)
-    image: quay.io/minio/minio:latest
+    # Imagem oficial do MinIO com tag de release fixa
+    image: minio/minio:RELEASE.2025-02-28T09-55-16Z
     # Nome fixo do container
     container_name: crypto-minio
     security_opt:
