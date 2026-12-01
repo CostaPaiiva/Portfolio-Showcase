@@ -1,0 +1,138 @@
+# Define os serviços (containers) que compõem a arquitetura do projeto
+services:
+  # Serviço do Redpanda (broker de mensagens compatível com Apache Kafka)
+  redpanda:
+    # Imagem oficial mais recente do Redpanda
+    image: docker.redpanda.com/redpandadata/redpanda:latest
+    # Nome fixo do container para facilitar a identificação
+    container_name: crypto-redpanda
+    # Configurações de segurança do container
+    security_opt:
+      # Impede que processos dentro do container ganhem novos privilégios
+      - no-new-privileges:true
+    # Comando de inicialização do Redpanda
+    command:
+      - redpanda
+      - start
+      # Endereços de escuta: interno (rede Docker) e externo (máquina host)
+      - --kafka-addr internal://0.0.0.0:9092,external://0.0.0.0:19092
+      # Endereços anunciados aos clientes internos e externos
+      - --advertise-kafka-addr internal://redpanda:9092,external://127.0.0.1:${REDPANDA_EXTERNAL_PORT:-19092}
+      # Limita o uso a 1 núcleo de CPU
+      - --smp 1
+      # Reserva 512 MB de memória RAM para o processo do Redpanda
+      - --memory 512M
+      # Modo otimizado para ambiente de desenvolvimento em container
+      - --mode dev-container
+      # Define o nível de log apenas para avisos e erros
+      - --default-log-level=warn
+    # Mapeamento de portas: expõe a porta externa apenas em localhost (127.0.0.1)
+    ports:
+      - "127.0.0.1:${REDPANDA_EXTERNAL_PORT:-19092}:19092"
+    # Conecta o container à rede interna crypto_net
+    networks:
+      - crypto_net
+    # Limite máximo de memória RAM do container
+    mem_limit: 700m
+    # Verificação de saúde para garantir que o broker está pronto para receber conexões
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -E 'Healthy:.+true' || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  # Interface web para visualizar tópicos, mensagens e consumidores do Redpanda/Kafka
+  redpanda-console:
+    # Imagem oficial do Redpanda Console
+    image: docker.redpanda.com/redpandadata/console:latest
+    # Nome fixo do container
+    container_name: crypto-redpanda-console
+    security_opt:
+      - no-new-privileges:true
+    # Só inicia depois que o serviço redpanda estiver saudável (healthy)
+    depends_on:
+      redpanda:
+        condition: service_healthy
+    # Variáveis de ambiente do console
+    environment:
+      # Aponta para o broker interno na rede Docker
+      KAFKA_BROKERS: redpanda:9092
+    # Expõe a interface web apenas em localhost (porta padrão 8085 -> 8080 no container)
+    ports:
+      - "127.0.0.1:${REDPANDA_CONSOLE_PORT:-8085}:8080"
+    networks:
+      - crypto_net
+    # Limite máximo de memória RAM do container
+    mem_limit: 128m
+
+  # Serviço do MinIO (armazenamento de objetos compatível com Amazon S3 para o Data Lake)
+  minio:
+    # Imagem oficial do MinIO
+    image: minio/minio:latest
+    # Nome fixo do container
+    container_name: crypto-minio
+    security_opt:
+      - no-new-privileges:true
+    # Inicia o servidor apontando para /data e habilita o console web na porta 9001
+    command: server /data --console-address ":9001"
+    # Credenciais de administrador lidas do arquivo .env
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    # Expõe a API S3 (9000) e o console web (9001) apenas em localhost
+    ports:
+      - "127.0.0.1:${MINIO_API_PORT:-9000}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"
+    # Monta o volume persistente minio_data para não perder os arquivos ao reiniciar
+    volumes:
+      - minio_data:/data
+    networks:
+      - crypto_net
+    # Limite máximo de memória RAM do container
+    mem_limit: 256m
+
+  # Serviço do PostgreSQL (banco relacional para métricas agregadas e tabela de quarentena)
+  postgres:
+    # Imagem leve do PostgreSQL 16 baseada em Alpine Linux
+    image: postgres:16-alpine
+    # Nome fixo do container
+    container_name: crypto-postgres
+    security_opt:
+      - no-new-privileges:true
+    # Variáveis de ambiente lidas do .env para criar banco, usuário admin e senhas dos papéis
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_CONSUMER_PASSWORD: ${POSTGRES_CONSUMER_PASSWORD}
+      POSTGRES_READONLY_PASSWORD: ${POSTGRES_READONLY_PASSWORD}
+    # Expõe o Postgres apenas em localhost (porta padrão 5433 no host -> 5432 no container)
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    # Volumes para persistir os dados e executar o script init.sh na primeira inicialização
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+    networks:
+      - crypto_net
+    # Limite máximo de memória RAM do container
+    mem_limit: 256m
+    # Verificação de saúde usando pg_isready para confirmar que o banco aceita conexões
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+# Declaração das redes usadas pelos containers
+networks:
+  # Rede bridge isolada para comunicação entre os serviços pelo nome do serviço
+  crypto_net:
+    driver: bridge
+
+# Declaração dos volumes persistentes gerenciados pelo Docker
+volumes:
+  # Armazena os objetos do MinIO (camada Bronze/Silver/Gold do Lakehouse)
+  minio_data:
+  # Armazena os arquivos de dados do PostgreSQL
+  postgres_data:
