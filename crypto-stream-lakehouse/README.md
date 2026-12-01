@@ -25,17 +25,36 @@ Na primeira inicialização do PostgreSQL, o script `docker/postgres/init.sh` co
 
 ## Como Executar
 
-1. Copie o arquivo de exemplo de variáveis de ambiente e preencha as credenciais:
+1. Copie o arquivo de exemplo de variáveis de ambiente e preencha as credenciais (`MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_CONSUMER_PASSWORD`, `POSTGRES_READONLY_PASSWORD`):
    ```bash
    cp .env.example .env
    ```
 
-2. Suba os containers:
+2. Garanta permissão de execução no script de inicialização do PostgreSQL:
+   ```bash
+   chmod +x docker/postgres/init.sh
+   ```
+
+3. Suba os containers:
    ```bash
    docker compose up -d
    ```
 
-3. Verifique o status dos serviços:
+4. Verifique o status dos serviços:
    ```bash
    docker compose ps
+   ```
+
+5. Crie os tópicos no Redpanda (principal e DLQ):
+   ```bash
+   docker exec crypto-redpanda rpk topic create binance.trades --partitions 3
+   docker exec crypto-redpanda rpk topic create binance.trades.dlq --partitions 1
+   docker exec crypto-redpanda rpk topic list
+   ```
+
+6. Teste o RBAC (menor privilégio) no PostgreSQL (deve retornar `ERROR: permission denied for table trades_1m`):
+   ```bash
+   source .env
+   docker exec -e PGPASSWORD="$POSTGRES_CONSUMER_PASSWORD" crypto-postgres \
+     psql -U svc_consumer -d "$POSTGRES_DB" -c "DELETE FROM analytics.trades_1m;"
    ```
