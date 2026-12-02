@@ -124,6 +124,39 @@ services:
       timeout: 5s
       retries: 5
 
+  # Serviço do Producer Python que consome trades da Binance via WebSocket e envia ao Redpanda
+  producer:
+    # Constrói a imagem Docker a partir do Dockerfile na raiz do projeto
+    build:
+      context: .
+      dockerfile: Dockerfile
+    # Nome fixo do container
+    container_name: crypto-producer
+    # Aguarda o Redpanda estar saudável antes de iniciar o producer
+    depends_on:
+      redpanda:
+        condition: service_healthy
+    # Variáveis de ambiente com endereço do broker, tópico e URL do WebSocket
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      KAFKA_TOPIC_TRADES: binance.trades
+      BINANCE_WS_URL: ${BINANCE_WS_URL:-wss://stream.binance.com:9443/stream?streams=btcusdt@trade/ethusdt@trade/solusdt@trade}
+    # Impede que processos dentro do container ganhem novos privilégios
+    security_opt:
+      - no-new-privileges:true
+    # Remove todas as capacidades (capabilities) Linux do container para maior segurança
+    cap_drop:
+      - ALL
+    # Monta o sistema de arquivos do container como somente leitura
+    read_only: true
+    # Conecta na mesma rede isolada dos outros serviços
+    networks:
+      - crypto_net
+    # Limite máximo de memória RAM do container (128 MB)
+    mem_limit: 128m
+    # Reinicia automaticamente em caso de falha, a menos que seja parado manualmente
+    restart: unless-stopped
+
 # Declaração das redes usadas pelos containers
 networks:
   # Rede bridge isolada para comunicação entre os serviços pelo nome do serviço
