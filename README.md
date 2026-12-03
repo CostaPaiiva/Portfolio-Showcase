@@ -32,6 +32,7 @@ This repository is designed to give recruiters and engineering teams a fast, cle
 |---|---|---|---|
 | **CineLake-AI** | Data Engineering, MLOps & Agentic AI | End-to-end movie data platform (MovieLens & TMDb → MinIO Parquet → PostgreSQL + pgvector → dbt → Kafka + DLQ → 4 Recommenders + MLflow → FastAPI + Redis + RAG/MCP) with Prometheus/Grafana, Chaos Lab, Terraform, and CI/CD | [Open project](./CineLake-AI/README.md) |
 | **crypto-stream-lakehouse** | Data Engineering & DevSecOps | Real-time streaming pipeline (Binance WebSocket → Redpanda → MinIO Parquet → PostgreSQL OHLCV/VWAP) with Pydantic Data Contracts, Quarantine/DLQ, RBAC, container hardening, and CI DevSecOps (Ruff, Pytest, Bandit, Gitleaks, Trivy) | [Open project](./crypto-stream-lakehouse/README.md) |
+| **licitacoes-risk-intelligence-platform** | Data Engineering & Risk ML | End-to-end public procurement risk intelligence platform (PostgreSQL Star Schema, IsolationForest + KMeans, explainable risk drivers, Docker Compose, and Streamlit/Plotly dashboard) | [Open project](./licitacoes-risk-intelligence-platform/README.md) |
 | **agro-data-intelligence** | Data Engineering | End-to-End Batch Data Lakehouse (Medallion Architecture) with real IBGE agricultural data using Airflow, PySpark, dbt, MinIO, PostgreSQL, and Apache Superset | [Open project](./agro-data-intelligence/README.md) |
 | **AutoML** | Machine Learning | Automated training pipeline for classification and regression with Scikit-learn, XGBoost, LightGBM, CatBoost, and Streamlit UI | [Open project](./AutoML/README.md) |
 | **plataforma-inteligencia-concursos** | Data Engineering & Analytics | ETL and analytics platform for public exam data with SQL layer and interactive dashboard | [Open project](./plataforma-inteligencia-concursos/README.md) |
@@ -64,6 +65,7 @@ Portfolio-showcase/
 ├── AutoML/                            # Automated Machine Learning pipeline + Streamlit UI
 ├── CineLake-AI/                       # Data Platform, Kafka, dbt, MLflow, Recommender & RAG+MCP
 ├── crypto-stream-lakehouse/           # Real-Time Streaming Lakehouse + DevSecOps
+├── licitacoes-risk-intelligence-platform/ # Public procurement risk intelligence (Postgres, ML, Streamlit)
 └── plataforma-inteligencia-concursos/ # ETL & Analytics platform
 ```
 
