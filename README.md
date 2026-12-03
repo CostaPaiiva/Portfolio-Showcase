@@ -98,5 +98,5 @@ Portfolio-showcase/
 | Channel | Value |
 |---|---|
 | **GitHub** | [CostaPaiiva](https://github.com/CostaPaiiva) |
-| **LinkedIn** | Coming soon |
+| **LinkedIn** | [thiagopaiiva](https://www.linkedin.com/in/thiagopaiiva/) |
 | **Portfolio** | Active — continuously updated |
