@@ -59,9 +59,10 @@ crypto-stream-lakehouse/
 │   └── postgres/
 │       └── init.sh                 # Criação de schemas, tabelas e roles (RBAC)
 ├── docs/
-│   └── adr/
-│       ├── 001-redpanda-vs-kafka.md          # ADR-001: Escolha do Redpanda vs Kafka
-│       └── 002-defense-in-depth-security.md  # ADR-002: Segurança em 4 camadas
+│   ├── adr/
+│   │   ├── 001-redpanda-vs-kafka.md          # ADR-001: Escolha do Redpanda vs Kafka
+│   │   └── 002-defense-in-depth-security.md  # ADR-002: Segurança em 4 camadas
+│   └── images/                               # Evidências visuais do pipeline e segurança em produção
 ├── src/
 │   ├── __init__.py
 │   ├── contracts.py                # Data Contract (Pydantic), whitelist e limites de payload
@@ -200,3 +201,25 @@ ruff check src tests
 pytest -v
 bandit -r src/ -ll
 ```
+
+---
+
+## Evidências em Produção (Screenshots)
+
+### 1. Streaming no Redpanda Console (`binance.trades` — >4,1 milhões de mensagens)
+![Streaming de trades no Redpanda Console](docs/images/01-redpanda-trades-stream.png)
+
+### 2. Dead Letter Queue no Redpanda (`binance.trades.dlq`)
+![Payload inválido isolado na DLQ do Redpanda](docs/images/02-redpanda-dlq.png)
+
+### 3. Camada Silver no MinIO S3 (`crypto-lake` — Parquet particionado)
+![Arquivos Parquet particionados por data e hora no MinIO](docs/images/03-minio-silver-parquet.png)
+
+### 4. Candles OHLCV + VWAP (`analytics.trades_1m`) e Quarentena (`quarantine.invalid_trades`)
+![Candles reais de 1 minuto e registro bloqueado na quarentena](docs/images/04-postgres-ohlcv-quarantine.png)
+
+### 5. Controle de Acesso RBAC no PostgreSQL (`svc_consumer` sem permissão de `DELETE`)
+![Bloqueio de DELETE por menor privilégio no PostgreSQL](docs/images/05-postgres-rbac-permission-denied.png)
+
+### 6. Esteira CI & DevSecOps no GitHub Actions (Ruff, Pytest, Bandit, Gitleaks e Trivy)
+![Pipeline CI DevSecOps com todos os checks verdes](docs/images/06-github-actions-devsecops.png)
