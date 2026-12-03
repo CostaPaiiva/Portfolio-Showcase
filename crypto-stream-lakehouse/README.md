@@ -19,6 +19,14 @@ flowchart LR
 
 ---
 
+## Resultados Reais Observados na VPS
+
+- **Vazão real:** ~20.000 trades/minuto apenas em `BTCUSDT` (somados a `ETHUSDT` e `SOLUSDT`), processados em micro-batches com commit manual de offset (*at-least-once delivery*).
+- **Detecção de Poison Pill:** payload malicioso com preço negativo (`p = -100`) bloqueado e registrado na tabela `quarantine.invalid_trades` e no tópico `binance.trades.dlq` em **28 ms**, sem interromper o pipeline.
+- **Consumo enxuto:** stack completa (Redpanda, Console, MinIO, PostgreSQL, Producer e Consumer) rodando dentro de limites explícitos de memória (`mem_limit`).
+
+---
+
 ## Decisões de Arquitetura (ADRs)
 
 Para registrar o raciocínio técnico e os *trade-offs* das principais escolhas do projeto, mantemos Architecture Decision Records em `docs/adr/`:

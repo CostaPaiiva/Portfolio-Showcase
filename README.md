@@ -25,6 +25,8 @@ This repository is designed to give recruiters a fast, clear view of the work: w
 
 | Project | Area | Summary |
 |---|---|---|
+| [crypto-stream-lakehouse](crypto-stream-lakehouse/README.md) | Data Engineering & DevSecOps | Real-time streaming pipeline (Binance → Redpanda → MinIO Parquet → PostgreSQL OHLCV/VWAP) with Data Contracts, Quarantine/DLQ, RBAC, and CI DevSecOps (Bandit, Gitleaks, Trivy) |
+| [agro-data-intelligence](agro-data-intelligence/README.md) | Data Engineering | End-to-End Batch Data Lakehouse with IBGE agricultural data (Airflow, PySpark, dbt, MinIO, PostgreSQL, Superset) |
 | [AutoML](AutoML/README.md) | Machine Learning | Automated training pipeline for classification and regression with Streamlit UI |
 | [plataforma-inteligencia-concursos](plataforma-inteligencia-concursos/README.md) | Data Engineering | ETL and analytics platform for public exam data with dashboard and SQL layer |
 
@@ -48,7 +50,9 @@ This repository is designed to give recruiters a fast, clear view of the work: w
 
 ```text
 Portfolio-showcase/
+├── agro-data-intelligence/
 ├── AutoML/
+├── crypto-stream-lakehouse/
 └── plataforma-inteligencia-concursos/
 ```
 
