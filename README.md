@@ -1,97 +1,98 @@
 # Portfolio Showcase
 
-Technical portfolio for data, analytics, machine learning, and automation projects.
+Technical portfolio for **Data Engineering**, **Streaming & Lakehouse Architectures**, **DevSecOps**, **Machine Learning**, and **Analytics** projects.
 
-This repository is designed to give recruiters a fast, clear view of the work: what each project does, which tools are used, and how the solutions are structured.
+This repository is designed to give recruiters and engineering teams a fast, clear view of each deliverable: the problem solved, architecture decisions (ADRs), production evidence, and security practices.
 
 <p>
-  <img alt="Python" src="https://img.shields.io/badge/Python-3.10%2B-blue">
-  <img alt="SQL" src="https://img.shields.io/badge/SQL-PostgreSQL-informational">
-  <img alt="Streamlit" src="https://img.shields.io/badge/Streamlit-Dashboard-red">
-  <img alt="Machine Learning" src="https://img.shields.io/badge/Machine%20Learning-AutoML-orange">
-  <img alt="Data Engineering" src="https://img.shields.io/badge/Data%20Engineering-ETL-green">
+  <img alt="Python" src="https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white">
+  <img alt="SQL" src="https://img.shields.io/badge/SQL-PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white">
+  <img alt="Data Engineering" src="https://img.shields.io/badge/Data_Engineering-Streaming_%26_Lakehouse-2EA44F?style=flat-square">
+  <img alt="Docker" src="https://img.shields.io/badge/Docker-Compose-2496ED?style=flat-square&logo=docker&logoColor=white">
+  <img alt="DevSecOps" src="https://img.shields.io/badge/DevSecOps-Bandit_%7C_Gitleaks_%7C_Trivy-E24329?style=flat-square&logo=githubactions&logoColor=white">
+  <img alt="Machine Learning" src="https://img.shields.io/badge/Machine_Learning-AutoML-orange?style=flat-square">
 </p>
+
+---
 
 ## Overview
 
 | Item | Description |
 |---|---|
-| Focus | Data Engineering, Data Science, Machine Learning, and Automation |
-| Main languages | Python, SQL |
-| Common stack | Pandas, Scikit-learn, Streamlit, Plotly, PostgreSQL, Docker |
-| Goal | Present practical projects with clean documentation and professional structure |
+| **Focus** | Data Engineering (Batch & Real-Time Streaming), Data Lakehouse, DevSecOps, and Machine Learning |
+| **Core Languages** | Python, SQL |
+| **Data & Infra Stack** | Redpanda (Kafka API), Apache Airflow, PySpark, dbt, MinIO (S3), Parquet, PostgreSQL, Docker |
+| **Engineering Standards** | Data Contracts (Pydantic), ADRs, RBAC/IAM Least Privilege, Automated CI & Security Scanning |
+
+---
 
 ## Projects
 
-| Project | Area | Summary |
-|---|---|---|
-| [crypto-stream-lakehouse](crypto-stream-lakehouse/README.md) | Data Engineering & DevSecOps | Real-time streaming pipeline (Binance → Redpanda → MinIO Parquet → PostgreSQL OHLCV/VWAP) with Data Contracts, Quarantine/DLQ, RBAC, and CI DevSecOps (Bandit, Gitleaks, Trivy) |
-| [agro-data-intelligence](agro-data-intelligence/README.md) | Data Engineering | End-to-End Batch Data Lakehouse with IBGE agricultural data (Airflow, PySpark, dbt, MinIO, PostgreSQL, Superset) |
-| [AutoML](AutoML/README.md) | Machine Learning | Automated training pipeline for classification and regression with Streamlit UI |
-| [plataforma-inteligencia-concursos](plataforma-inteligencia-concursos/README.md) | Data Engineering | ETL and analytics platform for public exam data with dashboard and SQL layer |
+| Project | Area | Summary | Link |
+|---|---|---|---|
+| **crypto-stream-lakehouse** | Data Engineering & DevSecOps | Real-time streaming pipeline (Binance WebSocket → Redpanda → MinIO Parquet → PostgreSQL OHLCV/VWAP) with Pydantic Data Contracts, Quarantine/DLQ, RBAC, container hardening, and CI DevSecOps (Ruff, Pytest, Bandit, Gitleaks, Trivy) | [Open project](./crypto-stream-lakehouse/README.md) |
+| **agro-data-intelligence** | Data Engineering | End-to-End Batch Data Lakehouse (Medallion Architecture) with real IBGE agricultural data using Airflow, PySpark, dbt, MinIO, PostgreSQL, and Apache Superset | [Open project](./agro-data-intelligence/README.md) |
+| **AutoML** | Machine Learning | Automated training pipeline for classification and regression with Scikit-learn, XGBoost, LightGBM, CatBoost, and Streamlit UI | [Open project](./AutoML/README.md) |
+| **plataforma-inteligencia-concursos** | Data Engineering & Analytics | ETL and analytics platform for public exam data with SQL layer and interactive dashboard | [Open project](./plataforma-inteligencia-concursos/README.md) |
 
-## Why this portfolio
+---
 
-- Shows practical, end-to-end project delivery
-- Demonstrates data processing, modeling, and visualization skills
-- Keeps documentation structured for quick review
-- Highlights experience with both analytics and product-style tools
+## Why This Portfolio
 
-## Featured value
+- **Production-oriented delivery:** end-to-end pipelines running in containerized environments with real data volumes and visual evidence.
+- **Security by Design (DevSecOps):** least-privilege RBAC/IAM, non-root `read_only` containers, secret scanning, SAST, and CVE checks.
+- **Clear Architecture Documentation:** Architecture Decision Records (ADRs), Mermaid diagrams, and reproducible setup guides.
 
-| Strength | Why it matters |
+## Featured Value
+
+| Strength | Why It Matters |
 |---|---|
-| Clear project scope | be able to understand each project in seconds. |
-| Strong documentation | Easy to review without opening the code first |
-| Practical tooling | Shows hands-on experience with common industry stacks |
-| Reusable structure | Each project is organized like a real deliverable |
+| **Clear Project Scope** | Understand architecture, stack, and business value in seconds |
+| **Production Evidence** | Screenshots, real metrics, and validated test outputs included in project READMEs |
+| **Modern Industry Stack** | Hands-on experience across streaming, batch lakehouse, SQL modeling, and ML |
+| **Security & Reliability** | Built-in Data Contracts, DLQs, idempotent writes, and automated CI checks |
 
-## Repository structure
+---
+
+## Repository Structure
 
 ```text
 Portfolio-showcase/
-├── agro-data-intelligence/
-├── AutoML/
-├── crypto-stream-lakehouse/
-└── plataforma-inteligencia-concursos/
+├── .github/workflows/                 # CI & DevSecOps pipelines (Ruff, Pytest, Bandit, Gitleaks, Trivy)
+├── agro-data-intelligence/            # Batch Lakehouse (Airflow, PySpark, dbt, MinIO, Postgres, Superset)
+├── AutoML/                            # Automated Machine Learning pipeline + Streamlit UI
+├── crypto-stream-lakehouse/           # Real-Time Streaming Lakehouse + DevSecOps
+└── plataforma-inteligencia-concursos/ # ETL & Analytics platform
 ```
 
-## Core technologies
+---
+
+## Core Technologies
 
 | Category | Technologies |
 |---|---|
-| Language | Python |
-| Data handling | Pandas, NumPy |
-| Machine Learning | Scikit-learn, XGBoost, LightGBM, CatBoost |
-| Analytics | SQL, PostgreSQL |
-| UI / Dashboards | Streamlit, Dash, Plotly |
-| Environment | Docker, virtual environments |
+| **Languages** | Python, SQL |
+| **Streaming & Messaging** | Redpanda (Kafka API), WebSockets, `confluent-kafka` |
+| **Batch & Lakehouse** | Apache Airflow, PySpark, dbt, MinIO (S3), Apache Parquet / PyArrow |
+| **Data Quality & Analytics** | Pydantic (Data Contracts), PostgreSQL 16, Pandas, NumPy |
+| **Machine Learning** | Scikit-learn, XGBoost, LightGBM, CatBoost |
+| **BI & Dashboards** | Apache Superset, Streamlit, Dash, Plotly |
+| **DevSecOps & Infra** | Docker, Docker Compose, GitHub Actions, Ruff, Pytest, Bandit, Gitleaks, Trivy |
 
-## How to navigate
+---
 
-1. Open a project folder.
-2. Read the project README first.
-3. Inspect the code, notebooks, and artifacts.
-4. Use the README tables to quickly understand scope and value.
+## How to Navigate
 
-## highlights
+1. Choose a project from the **Projects** table above.
+2. Read the project `README.md` for architecture diagrams, ADRs, and setup instructions.
+3. Review `src/`, `docker/`, `tests/`, and `docs/` to inspect implementation details and production screenshots.
 
-- Clear documentation and project boundaries
-- Fast-to-scan summaries for each project
-- Realistic use of data pipelines, ML workflows, and dashboards
-- Strong focus on readability and maintainability
-
-## Next improvements
-
-- add screenshots for each project
-- include deployment links when available
-- standardize iconography and badges across all project READMEs
-- expand the portfolio with more advanced case studies
+---
 
 ## Contact
 
 | Channel | Value |
 |---|---|
-| GitHub | CostaPaiiva |
-| LinkedIn | Coming soon |
-| Portfolio | In progress |
+| **GitHub** | [CostaPaiiva](https://github.com/CostaPaiiva) |
+| **LinkedIn** | Coming soon |
+| **Portfolio** | Active — continuously updated |
