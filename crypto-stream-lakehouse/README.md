@@ -1,6 +1,40 @@
-# Crypto Stream Lakehouse (Real-Time Data Engineering + DevSecOps)
+# Crypto Stream Lakehouse
 
-Pipeline de **streaming em tempo real** que ingere trades reais da Binance via WebSocket, valida eventos com **Data Contracts (Pydantic)**, isola payloads inválidos em **Quarentena/DLQ**, persiste micro-batches em **Parquet (Snappy)** no **MinIO** e calcula janelas analíticas de 1 minuto (**OHLCV + VWAP**) no **PostgreSQL** — tudo rodando em containers *hardened* com foco prático em **segurança aplicada a dados (DevSecOps)**.
+[![Python 3.11](https://img.shields.io/badge/Python-3.11-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
+[![Redpanda](https://img.shields.io/badge/Redpanda-Kafka_API-E24329?style=flat-square&logo=apachekafka&logoColor=white)](https://redpanda.com/)
+[![MinIO](https://img.shields.io/badge/MinIO-S3_Lakehouse-C72C48?style=flat-square&logo=minio&logoColor=white)](https://min.io/)
+[![PostgreSQL 16](https://img.shields.io/badge/PostgreSQL-16_Alpine-4169E1?style=flat-square&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
+[![Docker](https://img.shields.io/badge/Docker-Hardened-2496ED?style=flat-square&logo=docker&logoColor=white)](https://www.docker.com/)
+[![DevSecOps](https://img.shields.io/badge/DevSecOps-Ruff_%7C_Bandit_%7C_Gitleaks_%7C_Trivy-2EA44F?style=flat-square&logo=githubactions&logoColor=white)](../.github/workflows/ci-devsecops-crypto.yml)
+
+> **Plataforma de Engenharia de Dados em Tempo Real + DevSecOps** que ingere trades ao vivo da Binance via WebSocket, aplica contratos de dados estritos (**Pydantic**), isola *poison pills* em **Quarentena + Dead Letter Queue (DLQ)**, persiste micro-batches colunares em **Parquet (Snappy)** no **MinIO** e serve janelas analíticas de 1 minuto (**OHLCV + VWAP**) no **PostgreSQL** — com infraestrutura *hardened* e esteira automatizada de segurança.
+
+---
+
+## Sumário
+
+- [Visão Geral & Objetivo](#-visão-geral--objetivo)
+- [Arquitetura do Pipeline](#-arquitetura-do-pipeline)
+- [Resultados Reais Observados na VPS](#-resultados-reais-observados-na-vps)
+- [Stack e Serviços](#-stack-e-serviços)
+- [Estrutura do Projeto](#-estrutura-do-projeto)
+- [Decisões de Arquitetura (ADRs)](#-decisões-de-arquitetura-adrs)
+- [Segurança Aplicada (Defense in Depth & DevSecOps)](#-segurança-aplicada-defense-in-depth--devsecops)
+- [Como Executar](#-como-executar)
+- [Testes de Validação e Segurança](#-testes-de-validação-e-segurança)
+- [Evidências em Produção (Screenshots)](#-evidências-em-produção-screenshots)
+
+---
+
+## Visão Geral & Objetivo
+
+Em pipelines financeiros de alta frequência, receber dados externos em tempo real traz três desafios críticos:
+
+1. **Confiabilidade e baixa latência:** ingerir milhares de eventos por minuto sem perder mensagens nem travar o banco analítico.
+2. **Qualidade e integridade dos dados:** impedir que payloads malformados, símbolos desconhecidos ou valores negativos (*poison pills*) corrompam o Data Lake ou derrubem o consumidor.
+3. **Segurança desde o design (*Security by Design*):** garantir que mesmo um eventual comprometimento de um container ou credencial não permita apagar o histórico do Lakehouse ou alterar/deletar tabelas no banco.
+
+Este projeto resolve os três pontos em uma arquitetura enxuta, reproduzível via Docker Compose e validada por esteira de **CI & DevSecOps** no GitHub Actions.
 
 ---
 
@@ -17,35 +51,33 @@ flowchart LR
     F -->|"SELECT<br/>(svc_readonly)"| H["BI / SQL Analytics"]
 ```
 
+### Fluxo de Dados Ponta a Ponta
+1. **Ingestão (`src/producer.py`)**: conecta ao stream WebSocket da Binance (`btcusdt@trade`, `ethusdt@trade`, `solusdt@trade`), adiciona `ingested_at_utc` e publica no Redpanda com `acks="all"`, `enable.idempotence=True`, compressão `lz4` e reconexão com *backoff* exponencial.
+2. **Contrato de Dados (`src/contracts.py`)**: o `consumer` valida cada mensagem (limite máximo de `4096` bytes, JSON válido, *whitelist* de símbolos, tipo `"trade"` e valores estritamente positivos em `Decimal`).
+3. **Isolamento de Erros (DLQ + Quarentena)**: qualquer evento que viole o contrato lança `DataContractError` e é roteado para o tópico `binance.trades.dlq` e para a tabela `quarantine.invalid_trades` sem interromper o pipeline.
+4. **Camada Silver (MinIO S3)**: micro-batches deduplicados por `(symbol, trade_id)` são serializados **100% em memória** (compatível com container `read_only: true`) em **Apache Parquet** com compressão **Snappy** e particionamento Hive (`silver/trades/dt=YYYY-MM-DD/hour=HH/`).
+5. **Camada Serving (PostgreSQL 16)**: os mesmos trades são agregados em janelas de 1 minuto (**OHLCV + VWAP**) e gravados via `UPSERT` idempotente em `analytics.trades_1m`. O offset do Kafka só é confirmado (`commit`) após persistência no MinIO e no PostgreSQL (*at-least-once delivery*).
+
 ---
 
 ## Resultados Reais Observados na VPS
 
-- **Vazão real:** ~20.000 trades/minuto apenas em `BTCUSDT` (somados a `ETHUSDT` e `SOLUSDT`), processados em micro-batches com commit manual de offset (*at-least-once delivery*).
-- **Detecção de Poison Pill:** payload malicioso com preço negativo (`p = -100`) bloqueado e registrado na tabela `quarantine.invalid_trades` e no tópico `binance.trades.dlq` em **28 ms**, sem interromper o pipeline.
-- **Consumo enxuto:** stack completa (Redpanda, Console, MinIO, PostgreSQL, Producer e Consumer) rodando dentro de limites explícitos de memória (`mem_limit`).
+- **Vazão real:** ~**20.000 trades/minuto** apenas em `BTCUSDT` (somados a `ETHUSDT` e `SOLUSDT`), superando **4,1 milhões de mensagens** processadas no tópico `binance.trades` e **17.212 objetos Parquet** (**85,1 MiB**) gravados na camada Silver do MinIO.
+- **Detecção de Poison Pill:** payload malicioso com preço negativo (`p = -100`) bloqueado pelo Data Contract e registrado em `quarantine.invalid_trades` e `binance.trades.dlq` em **28 ms**, sem interromper o streaming.
+- **Consumo enxuto:** stack completa (Redpanda, Redpanda Console, MinIO, PostgreSQL, Producer e Consumer) operando de forma estável dentro de limites explícitos de memória (`mem_limit`).
 
 ---
 
-## Decisões de Arquitetura (ADRs)
+## Stack e Serviços
 
-Para registrar o raciocínio técnico e os *trade-offs* das principais escolhas do projeto, mantemos Architecture Decision Records em `docs/adr/`:
-
-- **[ADR-001: Redpanda em vez de Apache Kafka tradicional](docs/adr/001-redpanda-vs-kafka.md)** — por que o Redpanda foi escolhido para rodar com baixo consumo de memória mantendo 100% de compatibilidade Kafka.
-- **[ADR-002: Arquitetura de Segurança em Camadas (Defense in Depth)](docs/adr/002-defense-in-depth-security.md)** — detalhamento das 4 camadas de proteção (containers/rede, RBAC PostgreSQL, MinIO Append-Only e Data Contracts + CI DevSecOps).
-
----
-
-## Stack e Serviços (`docker-compose.yml`)
-
-| Serviço | Container | Função | Porta Local (`127.0.0.1`) |
-| --- | --- | --- | --- |
-| **Redpanda** | `crypto-redpanda` | *Message broker* compatível com Apache Kafka | `19092` |
-| **Redpanda Console** | `crypto-redpanda-console` | Interface web para inspeção de tópicos e *consumer groups* | `8085` |
-| **MinIO** | `crypto-minio` | Object Storage compatível com Amazon S3 (camada Silver em Parquet) | `9000` (API) / `9001` (Console) |
-| **PostgreSQL 16** | `crypto-postgres` | Data Warehouse operacional (`analytics`) e auditoria (`quarantine`) | `5433` |
-| **Producer** | `crypto-producer` | Conecta ao WebSocket da Binance e publica trades no Redpanda | — |
-| **Consumer** | `crypto-consumer` | Valida contratos, grava Parquet no MinIO, agrega OHLCV/VWAP 1m no Postgres e isola erros na DLQ | — |
+| Serviço | Container | Função | Porta Local (`127.0.0.1`) | Memória (`mem_limit`) |
+| --- | --- | --- | --- | --- |
+| **Redpanda** | `crypto-redpanda` | *Message broker* C++ compatível com Apache Kafka | `19092` | `700m` |
+| **Redpanda Console** | `crypto-redpanda-console` | Interface web para inspeção de tópicos e *consumer groups* | `8085` | `128m` |
+| **MinIO** | `crypto-minio` | Object Storage S3-compatível (camada Silver em Parquet) | `9000` (API) / `9001` (Console) | `256m` |
+| **PostgreSQL 16** | `crypto-postgres` | Data Warehouse operacional (`analytics`) e auditoria (`quarantine`) | `5433` | `256m` |
+| **Producer** | `crypto-producer` | Ingestão WebSocket Binance → Redpanda | — | `128m` |
+| **Consumer** | `crypto-consumer` | Validação, Parquet/Snappy no MinIO, UPSERT 1m e DLQ | — | `256m` |
 
 ---
 
@@ -82,42 +114,51 @@ crypto-stream-lakehouse/
 
 ---
 
-## Dicas e Controles de Segurança (AppSec / DevSecOps)
+## Decisões de Arquitetura (ADRs)
 
-Este projeto aplica diversas camadas de defesa em profundidade (*Defense in Depth*) já implementadas no código e na infraestrutura:
+Para registrar o raciocínio técnico e os *trade-offs* das principais escolhas do projeto, mantemos *Architecture Decision Records* em `docs/adr/`:
 
-### 1. Hardening de Containers (`Dockerfile` e `docker-compose.yml`)
-- **Usuário não-root (`Dockerfile`)**: o container Python cria e executa os processos como `appuser` (UID `1000`), evitando que uma eventual falha na aplicação dê acesso `root` dentro do container.
-- **Sistema de arquivos somente leitura (`read_only: true`)**: aplicado em `producer` e `consumer` para impedir escrita ou alteração maliciosa de arquivos no sistema do container.
-- **Remoção de capacidades Linux (`cap_drop: [ALL]`) e `no-new-privileges:true`**: reduz drasticamente a superfície de ataque caso o processo seja comprometido.
-- **Limites de recursos (`mem_limit`)**: todos os serviços possuem teto de memória (`128m` a `700m`), mitigando ataques de negação de serviço (DoS) por exaustão de RAM.
-- **Bind restrito a `127.0.0.1` e rede privada (`crypto_net`)**: nenhuma porta de banco, broker ou storage é exposta diretamente para a rede externa (`0.0.0.0`). Em VPS, acesse consoles web via **túnel SSH** em vez de abrir portas no firewall.
+- **[ADR-001: Redpanda em vez de Apache Kafka tradicional](docs/adr/001-redpanda-vs-kafka.md)** — por que o Redpanda foi escolhido para rodar com baixo consumo de memória mantendo 100% de compatibilidade Kafka.
+- **[ADR-002: Arquitetura de Segurança em Camadas (Defense in Depth)](docs/adr/002-defense-in-depth-security.md)** — detalhamento das 4 camadas de proteção (containers/rede, RBAC PostgreSQL, MinIO Append-Only e Data Contracts + CI DevSecOps).
+
+---
+
+## Segurança Aplicada (Defense in Depth & DevSecOps)
+
+Este projeto aplica defesa em profundidade em todas as camadas da aplicação e infraestrutura:
+
+### 1. Hardening de Containers e Rede (`Dockerfile` e `docker-compose.yml`)
+- **Usuário não-root (`Dockerfile`)**: os processos Python executam como `appuser` (`uid=1000`), evitando privilégios de `root` dentro do container.
+- **Sistema de arquivos somente leitura (`read_only: true`)**: aplicado em `producer` e `consumer`; os arquivos Parquet são gerados em memória (`io.BytesIO`) sem escrita no disco do container.
+- **Remoção de capacidades Linux (`cap_drop: [ALL]`) e `no-new-privileges:true`**: reduz drasticamente a superfície de ataque em caso de exploração.
+- **Limites de memória (`mem_limit`)**: previne ataques de negação de serviço (DoS) por exaustão de RAM.
+- **Bind exclusivo em `127.0.0.1` e rede isolada (`crypto_net`)**: nenhuma porta interna é exposta para a internet (`0.0.0.0`); em VPS, consoles web são acessados via **túnel SSH** (`ssh -L`).
 
 ### 2. Princípio do Menor Privilégio (RBAC e IAM)
 - **PostgreSQL (`docker/postgres/init.sh`)**:
   - `REVOKE CREATE ON SCHEMA public FROM PUBLIC` impede criação indevida de objetos no schema padrão.
-  - **`svc_consumer`**: possui apenas `SELECT, INSERT, UPDATE` em `analytics.trades_1m` e `INSERT` em `quarantine.invalid_trades` — **não tem permissão de `DELETE` nem `DROP`**.
-  - **`svc_readonly`**: conta isolada para BI/Analistas com permissão apenas de `SELECT` em `analytics.trades_1m`, sem acesso à tabela de quarentena.
+  - **`svc_consumer`**: possui apenas `SELECT, INSERT, UPDATE` em `analytics.trades_1m` e `INSERT` em `quarantine.invalid_trades` — **sem permissão de `DELETE` ou `DROP`**.
+  - **`svc_readonly`**: conta isolada para BI/Analistas com permissão exclusiva de `SELECT` em `analytics.trades_1m`, sem acesso à tabela de quarentena.
 - **MinIO (`docker/minio/policy-lakehouse.json`)**:
-  - A conta de serviço `svc_lakehouse` possui permissão restrita a `s3:ListBucket`, `s3:GetBucketLocation`, `s3:PutObject` e `s3:GetObject` no bucket `crypto-lake` (sem `s3:DeleteObject`, preservando a imutabilidade dos arquivos Parquet na camada Silver).
+  - A conta `svc_lakehouse` possui permissão restrita a `s3:ListBucket`, `s3:GetBucketLocation`, `s3:PutObject` e `s3:GetObject` no bucket `crypto-lake` (sem `s3:DeleteObject` ou `s3:DeleteBucket`, garantindo imutabilidade *Append-Only* na camada Silver) sobre imagem *Chainguard* (`cgr.dev/chainguard/minio:latest`).
 
 ### 3. Data Contracts e Proteção contra Poison Pills (`src/contracts.py` e `src/consumer.py`)
-- **Limite de tamanho de payload (`MAX_PAYLOAD_BYTES = 4096`)**: bloqueia mensagens gigantes que poderiam causar consumo excessivo de memória ou travar o parser JSON.
-- **Whitelist de símbolos (`ALLOWED_SYMBOLS`) e tipo de evento**: aceita exclusivamente eventos `"trade"` dos pares `BTCUSDT`, `ETHUSDT` e `SOLUSDT`.
-- **Validação estrita com Pydantic e `Decimal`**: rejeita preços, quantidades ou IDs menores/iguais a zero (`gt=0`) e evita erros de precisão financeira usando `Decimal` em vez de `float` nos cálculos de VWAP.
-- **Quarentena + Dead Letter Queue (DLQ)**: payloads inválidos não derrubam o `consumer`; eles são desviados para o tópico `binance.trades.dlq` e registrados em `quarantine.invalid_trades` para auditoria forense.
+- **Limite de payload (`MAX_PAYLOAD_BYTES = 4096`)**: bloqueia mensagens gigantes contra exaustão de memória.
+- **Whitelist explícita (`ALLOWED_SYMBOLS`)**: aceita apenas eventos `"trade"` de `BTCUSDT`, `ETHUSDT` e `SOLUSDT`.
+- **Tipagem estrita e precisão financeira (`Decimal`)**: rejeita preços, quantidades ou IDs `<= 0` (`gt=0`) e evita erros de ponto flutuante no cálculo do VWAP.
+- **Quarentena + DLQ**: eventos inválidos são isolados em `binance.trades.dlq` e `quarantine.invalid_trades` para auditoria forense.
 
 ### 4. Esteira Automatizada de CI & DevSecOps (`ci-devsecops-crypto.yml`)
-O repositório conta com pipeline automatizado no GitHub Actions (executado em `push` e `pull_request` com `permissions: contents: read` por menor privilégio), aplicando *Shift-Left Security*:
-- **Qualidade e Testes (`Ruff` + `Pytest`)**: verifica estilo de código e executa os testes unitários do Data Contract, bloqueios de segurança e matemática OHLCV/VWAP.
-- **SAST (`Bandit`)**: análise estática de segurança no código Python em `src/` (`bandit -r src/ -ll`).
-- **Secret Scanning (`Gitleaks`)**: varre o histórico completo do Git para identificar vazamento acidental de senhas, chaves ou tokens.
+Pipeline no GitHub Actions executado em `push` e `pull_request` com `permissions: contents: read` (menor privilégio):
+- **Lint & Qualidade (`Ruff`)**: verifica estilo, imports e boas práticas para Python 3.11.
+- **Testes Unitários (`Pytest`)**: valida Data Contract, bloqueios de segurança e matemática OHLCV/VWAP.
+- **SAST (`Bandit`)**: análise estática de vulnerabilidades no código-fonte (`bandit -r src/ -ll`).
+- **Secret Scanning (`Gitleaks`)**: audita o histórico do Git em busca de credenciais vazadas.
 - **Container Security (`Trivy`)**: constrói a imagem Docker e escaneia vulnerabilidades (`CRITICAL` CVEs).
 
 ### 5. Boas Práticas para Evolução em Produção
-- **Nunca versione o arquivo `.env`**: mantenha credenciais apenas fora do Git (recomendado adicionar `.env` ao `.gitignore` caso crie localmente) e **sempre substitua senhas de exemplo** (`troque_esta_senha_lakehouse`) por segredos fortes e aleatórios.
-- **Criptografia em trânsito**: em ambientes multi-host/produção, habilite **TLS/SASL** no Redpanda e **SSL/TLS** nas conexões com PostgreSQL e MinIO.
-- **Rotação e gestão de segredos**: prefira Docker Secrets ou um cofre de segredos (Vault, AWS Secrets Manager, GCP Secret Manager) em vez de variáveis de ambiente simples.
+- Nunca versionar o arquivo `.env` no Git e sempre substituir senhas de exemplo por segredos fortes e aleatórios.
+- Em ambientes distribuídos, habilitar **TLS/SASL** no Redpanda, **SSL/TLS** no PostgreSQL/MinIO e gerenciar segredos via cofre dedicado (Vault, AWS/GCP Secrets Manager).
 
 ---
 
@@ -127,7 +168,7 @@ O repositório conta com pipeline automatizado no GitHub Actions (executado em `
    ```bash
    cp .env.example .env
    ```
-   > Certifique-se de preencher também `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_CONSUMER_PASSWORD`, `POSTGRES_READONLY_PASSWORD`, `MINIO_ROOT_USER` e `MINIO_ROOT_PASSWORD` no `.env`.
+   > Preencha no `.env`: `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_CONSUMER_PASSWORD`, `POSTGRES_READONLY_PASSWORD`, `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`, `MINIO_APP_USER`, `MINIO_APP_PASSWORD` e `MINIO_BUCKET`.
 
 2. **Garanta permissão de execução** no script de inicialização do PostgreSQL:
    ```bash
@@ -147,7 +188,7 @@ O repositório conta com pipeline automatizado no GitHub Actions (executado em `
    docker exec crypto-redpanda rpk topic list
    ```
 
-5. **Configure o bucket e a conta de serviço (`svc_lakehouse`) no MinIO** (caso ainda não existam):
+5. **Configure o bucket e a conta de serviço (`svc_lakehouse`) no MinIO**:
    ```bash
    docker compose exec minio sh -c 'mc alias set local http://localhost:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD"'
    docker compose exec minio mc mb --ignore-existing local/crypto-lake
