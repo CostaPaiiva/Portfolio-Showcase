@@ -1,0 +1,9 @@
+# Configurações do linter/formatador Ruff
+[tool.ruff]
+line-length = 110        # Comprimento máximo de linha permitido
+target-version = "py311" # Versão alvo do Python (3.11)
+
+# Configurações do framework de testes Pytest
+[tool.pytest.ini_options]
+pythonpath = ["."]       # Adiciona a raiz do projeto ao PYTHONPATH para importar src/
+testpaths = ["tests"]    # Diretório padrão onde o pytest busca os testes
