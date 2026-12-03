@@ -157,6 +157,55 @@ services:
     # Reinicia automaticamente em caso de falha, a menos que seja parado manualmente
     restart: unless-stopped
 
+  consumer:
+    # Constrói a imagem Docker a partir do Dockerfile na raiz do projeto
+    build:
+      context: .
+      dockerfile: Dockerfile
+    # Nome fixo do container
+    container_name: crypto-consumer
+    # Sobrescreve o comando padrão para executar o módulo do consumer
+    command: ["python", "-m", "src.consumer"]
+    # Aguarda Redpanda e Postgres estarem saudáveis e o MinIO iniciado antes de subir
+    depends_on:
+      redpanda:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    # Variáveis de ambiente para conexão com Kafka/Redpanda, MinIO, Postgres e controle de batch
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      KAFKA_TOPIC_TRADES: binance.trades
+      KAFKA_TOPIC_DLQ: binance.trades.dlq
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_APP_USER: ${MINIO_APP_USER}
+      MINIO_APP_PASSWORD: ${MINIO_APP_PASSWORD}
+      MINIO_BUCKET: ${MINIO_BUCKET}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_APP_USER: svc_consumer
+      POSTGRES_CONSUMER_PASSWORD: ${POSTGRES_CONSUMER_PASSWORD}
+      BATCH_SIZE: 200
+      FLUSH_INTERVAL_SEC: 10
+    # Impede que processos dentro do container ganhem novos privilégios
+    security_opt:
+      - no-new-privileges:true
+    # Remove todas as capacidades (capabilities) Linux do container para maior segurança
+    cap_drop:
+      - ALL
+    # Monta o sistema de arquivos do container como somente leitura
+    read_only: true
+    # Conecta na mesma rede isolada dos outros serviços
+    networks:
+      - crypto_net
+    # Limite máximo de memória RAM do container (256 MB)
+    mem_limit: 256m
+    # Reinicia automaticamente em caso de falha, a menos que seja parado manualmente
+    restart: unless-stopped
+
 # Declaração das redes usadas pelos containers
 networks:
   # Rede bridge isolada para comunicação entre os serviços pelo nome do serviço
