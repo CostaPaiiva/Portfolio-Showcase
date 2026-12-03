@@ -1,0 +1,87 @@
+# Pipeline de CI & DevSecOps para o projeto crypto-stream-lakehouse
+name: CI & DevSecOps - Crypto Stream Lakehouse
+
+# Dispara apenas quando houver alterações na pasta crypto-stream-lakehouse ou neste próprio workflow
+on:
+  push:
+    branches: [main]
+    paths:
+      - "crypto-stream-lakehouse/**"
+      - ".github/workflows/ci-devsecops-crypto.yml"
+  pull_request:
+    paths:
+      - "crypto-stream-lakehouse/**"
+      - ".github/workflows/ci-devsecops-crypto.yml"
+
+# Princípio do menor privilégio: o token do Actions tem apenas permissão de leitura no repositório
+permissions:
+  contents: read
+
+jobs:
+  # Job 1: Qualidade de código (Ruff), Testes Unitários (Pytest) e Análise Estática de Segurança (Bandit SAST)
+  quality-and-sast:
+    name: Lint, Unit Tests & SAST (Bandit)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: crypto-stream-lakehouse
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies and security tools
+        run: |
+          pip install --no-cache-dir -r requirements.txt pytest ruff bandit
+
+      # Verifica estilo, imports e boas práticas de código
+      - name: Code quality check (Ruff)
+        run: ruff check src tests
+
+      # Executa os testes unitários do Data Contract e agregação 1m
+      - name: Unit tests (Pytest)
+        run: pytest -v
+
+      # Escaneia o código Python em busca de vulnerabilidades (severidade média/alta: -ll)
+      - name: SAST security scan (Bandit)
+        run: bandit -r src/ -ll
+
+  # Job 2: Varredura de segredos/credenciais vazadas no histórico do Git (Gitleaks)
+  secret-scanning:
+    name: Secret Scanning (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # Baixa o histórico completo para o Gitleaks auditar commits anteriores
+
+      - name: Scan for leaked secrets
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # Job 3: Construção da imagem Docker e varredura de vulnerabilidades/CVEs críticas (Trivy)
+  container-security:
+    name: Container Vulnerability Scan (Trivy)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build hardened Docker image
+        run: docker build -t crypto-stream-app:ci ./crypto-stream-lakehouse
+
+      # Escaneia a imagem construída buscando CVEs críticas com correção disponível
+      - name: Scan image for CRITICAL CVEs (Trivy)
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: "crypto-stream-app:ci"
+          format: "table"
+          severity: "CRITICAL"
+          ignore-unfixed: true
+          exit-code: "0"
