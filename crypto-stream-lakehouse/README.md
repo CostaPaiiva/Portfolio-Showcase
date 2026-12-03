@@ -1,6 +1,6 @@
-# Crypto Stream Lakehouse
+# Crypto Stream Lakehouse (Real-Time Data Engineering + DevSecOps)
 
-Pipeline de engenharia de dados em tempo real (**Streaming + Arquitetura Lakehouse**) para ingestão, validação por contrato de dados, armazenamento colunar em Object Storage e agregação analítica de trades de criptomoedas (Binance WebSocket), construído também com foco prático em **segurança aplicada a dados e containers (DevSecOps)**.
+Pipeline de **streaming em tempo real** que ingere trades reais da Binance via WebSocket, valida eventos com **Data Contracts (Pydantic)**, isola payloads inválidos em **Quarentena/DLQ**, persiste micro-batches em **Parquet (Snappy)** no **MinIO** e calcula janelas analíticas de 1 minuto (**OHLCV + VWAP**) no **PostgreSQL** — tudo rodando em containers *hardened* com foco prático em **segurança aplicada a dados (DevSecOps)**.
 
 ---
 
@@ -8,14 +8,23 @@ Pipeline de engenharia de dados em tempo real (**Streaming + Arquitetura Lakehou
 
 ```mermaid
 flowchart LR
-    WS["Binance WebSocket<br/>(BTC, ETH, SOL)"] --> PROD["Python Producer<br/>(src/producer.py)"]
-    PROD -->|"binance.trades<br/>(Idempotente / LZ4)"| RP["Redpanda<br/>(Broker Kafka)"]
-    RP --> CONS["Python Consumer<br/>(src/consumer.py)"]
-    CONS -->|"Validação Pydantic<br/>(src/contracts.py)"| VALID{"Válido?"}
-    VALID -->|"Sim (Micro-batch)"| MINIO["MinIO S3 (Silver)<br/>Parquet + Snappy"]
-    VALID -->|"Sim (Janela 1m)"| PG["PostgreSQL 16<br/>analytics.trades_1m"]
-    VALID -->|"Não (Poison Pill)"| DLQ["DLQ + Quarentena<br/>binance.trades.dlq / quarantine.invalid_trades"]
+    A["Binance WebSocket<br/>(BTC, ETH, SOL)"] --> B["Producer Python<br/>(non-root, read-only)"]
+    B -->|"key=symbol, acks=all<br/>LZ4 + Idempotência"| C["Redpanda<br/>(binance.trades)"]
+    C --> D["Consumer Python<br/>(Data Contracts + Dedup)"]
+    D -->|"Parquet em memória<br/>(svc_lakehouse)"| E["MinIO S3<br/>(crypto-lake / Append-Only)"]
+    D -->|"UPSERT 1m OHLCV+VWAP<br/>(svc_consumer)"| F["PostgreSQL 16<br/>(analytics.trades_1m)"]
+    D -->|"Payload inválido / Poison Pill"| G["DLQ + PostgreSQL<br/>(quarantine.invalid_trades)"]
+    F -->|"SELECT<br/>(svc_readonly)"| H["BI / SQL Analytics"]
 ```
+
+---
+
+## Decisões de Arquitetura (ADRs)
+
+Para registrar o raciocínio técnico e os *trade-offs* das principais escolhas do projeto, mantemos Architecture Decision Records em `docs/adr/`:
+
+- **[ADR-001: Redpanda em vez de Apache Kafka tradicional](docs/adr/001-redpanda-vs-kafka.md)** — por que o Redpanda foi escolhido para rodar com baixo consumo de memória mantendo 100% de compatibilidade Kafka.
+- **[ADR-002: Arquitetura de Segurança em Camadas (Defense in Depth)](docs/adr/002-defense-in-depth-security.md)** — detalhamento das 4 camadas de proteção (containers/rede, RBAC PostgreSQL, MinIO Append-Only e Data Contracts + CI DevSecOps).
 
 ---
 
@@ -41,6 +50,10 @@ crypto-stream-lakehouse/
 │   │   └── policy-lakehouse.json   # Política IAM restritiva (Append-Only) para o bucket crypto-lake
 │   └── postgres/
 │       └── init.sh                 # Criação de schemas, tabelas e roles (RBAC)
+├── docs/
+│   └── adr/
+│       ├── 001-redpanda-vs-kafka.md          # ADR-001: Escolha do Redpanda vs Kafka
+│       └── 002-defense-in-depth-security.md  # ADR-002: Segurança em 4 camadas
 ├── src/
 │   ├── __init__.py
 │   ├── contracts.py                # Data Contract (Pydantic), whitelist e limites de payload
