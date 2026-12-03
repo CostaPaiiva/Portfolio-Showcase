@@ -1,3 +1,7 @@
-confluent-kafka==2.6.1
-websockets==14.1
-pydantic==2.10.3
+# Dependências do projeto crypto-stream-lakehouse
+confluent-kafka==2.6.1   # Cliente Kafka/Redpanda para produção e consumo de eventos em streaming
+websockets==14.1         # Cliente WebSocket para ingestão de dados em tempo real (ex.: exchanges de cripto)
+pydantic==2.10.3         # Validação e serialização de schemas/modelos de dados
+boto3==1.35.90           # SDK AWS para integração com S3/MinIO (armazenamento do lakehouse)
+pyarrow==18.1.0          # Leitura/escrita de dados colunares em formato Parquet e Arrow
+psycopg[binary]==3.2.3   # Driver PostgreSQL para persistência e consultas no banco relacional
