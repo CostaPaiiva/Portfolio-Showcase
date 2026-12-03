@@ -30,6 +30,7 @@ This repository is designed to give recruiters and engineering teams a fast, cle
 
 | Project | Area | Summary | Link |
 |---|---|---|---|
+| **CineLake-AI** | Data Engineering, MLOps & Agentic AI | End-to-end movie data platform (MovieLens & TMDb → MinIO Parquet → PostgreSQL + pgvector → dbt → Kafka + DLQ → 4 Recommenders + MLflow → FastAPI + Redis + RAG/MCP) with Prometheus/Grafana, Chaos Lab, Terraform, and CI/CD | [Open project](./CineLake-AI/README.md) |
 | **crypto-stream-lakehouse** | Data Engineering & DevSecOps | Real-time streaming pipeline (Binance WebSocket → Redpanda → MinIO Parquet → PostgreSQL OHLCV/VWAP) with Pydantic Data Contracts, Quarantine/DLQ, RBAC, container hardening, and CI DevSecOps (Ruff, Pytest, Bandit, Gitleaks, Trivy) | [Open project](./crypto-stream-lakehouse/README.md) |
 | **agro-data-intelligence** | Data Engineering | End-to-End Batch Data Lakehouse (Medallion Architecture) with real IBGE agricultural data using Airflow, PySpark, dbt, MinIO, PostgreSQL, and Apache Superset | [Open project](./agro-data-intelligence/README.md) |
 | **AutoML** | Machine Learning | Automated training pipeline for classification and regression with Scikit-learn, XGBoost, LightGBM, CatBoost, and Streamlit UI | [Open project](./AutoML/README.md) |
@@ -61,6 +62,7 @@ Portfolio-showcase/
 ├── .github/workflows/                 # CI & DevSecOps pipelines (Ruff, Pytest, Bandit, Gitleaks, Trivy)
 ├── agro-data-intelligence/            # Batch Lakehouse (Airflow, PySpark, dbt, MinIO, Postgres, Superset)
 ├── AutoML/                            # Automated Machine Learning pipeline + Streamlit UI
+├── CineLake-AI/                       # Data Platform, Kafka, dbt, MLflow, Recommender & RAG+MCP
 ├── crypto-stream-lakehouse/           # Real-Time Streaming Lakehouse + DevSecOps
 └── plataforma-inteligencia-concursos/ # ETL & Analytics platform
 ```
@@ -72,12 +74,12 @@ Portfolio-showcase/
 | Category | Technologies |
 |---|---|
 | **Languages** | Python, SQL |
-| **Streaming & Messaging** | Redpanda (Kafka API), WebSockets, `confluent-kafka` |
+| **Streaming & Messaging** | Apache Kafka, Redpanda (Kafka API), WebSockets, `confluent-kafka` |
 | **Batch & Lakehouse** | Apache Airflow, PySpark, dbt, MinIO (S3), Apache Parquet / PyArrow |
-| **Data Quality & Analytics** | Pydantic (Data Contracts), PostgreSQL 16, Pandas, NumPy |
-| **Machine Learning** | Scikit-learn, XGBoost, LightGBM, CatBoost |
-| **BI & Dashboards** | Apache Superset, Streamlit, Dash, Plotly |
-| **DevSecOps & Infra** | Docker, Docker Compose, GitHub Actions, Ruff, Pytest, Bandit, Gitleaks, Trivy |
+| **Data Quality & Analytics** | Pydantic (Data Contracts), Great Expectations, PostgreSQL 16 (`pgvector`), Pandas, NumPy |
+| **Machine Learning & AI** | Scikit-learn, XGBoost, LightGBM, CatBoost, MLflow, Sentence Transformers, MCP |
+| **APIs, BI & Dashboards** | FastAPI, Redis, Apache Superset, Streamlit, Dash, Plotly, Power BI |
+| **DevSecOps & Infra** | Docker, Docker Compose, Terraform, Prometheus, Grafana, GitHub Actions, Ruff, Mypy, Pytest, Bandit, Gitleaks, Trivy |
 
 ---
 
