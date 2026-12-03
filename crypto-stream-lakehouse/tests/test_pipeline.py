@@ -8,8 +8,8 @@ os.environ.setdefault("MINIO_APP_USER", "test_user")
 os.environ.setdefault("MINIO_APP_PASSWORD", "test_pass")
 os.environ.setdefault("POSTGRES_CONSUMER_PASSWORD", "test_pass")
 
-from src.consumer import aggregate_windows  # noqa: E402
-from src.contracts import (  # noqa: E402
+from src.consumer import aggregate_windows
+from src.contracts import (
     MAX_PAYLOAD_BYTES,
     DataContractError,
     parse_and_validate_trade,

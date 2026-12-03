@@ -6,7 +6,7 @@ import signal
 import time
 import uuid
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
 
 import boto3
@@ -86,8 +86,8 @@ def aggregate_windows(trades: list[TradeEvent]) -> list[tuple]:
         # Ordena cronologicamente para garantir preços de abertura (open) e fechamento (close) corretos
         items.sort(key=lambda t: (t.trade_time_ms, t.trade_id))
         prices = [t.price for t in items]
-        total_vol = sum((t.quantity for t in items), Decimal("0"))
-        total_notional = sum((t.notional_value for t in items), Decimal("0"))
+        total_vol = sum((t.quantity for t in items), Decimal(0))
+        total_notional = sum((t.notional_value for t in items), Decimal(0))
         vwap = (total_notional / total_vol) if total_vol > 0 else prices[-1]
 
         rows.append(
@@ -108,7 +108,7 @@ def aggregate_windows(trades: list[TradeEvent]) -> list[tuple]:
 
 def write_parquet_to_minio(s3_client, trades: list[TradeEvent]) -> str:
     """Escreve o micro-batch em Parquet (Snappy) em memória e envia para o MinIO."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     # Particionamento estilo Hive por data (dt) e hora (hour) na camada Silver
     key = (
         f"silver/trades/dt={now.strftime('%Y-%m-%d')}/hour={now.strftime('%H')}/"
@@ -186,7 +186,7 @@ def send_to_quarantine(
         {
             "error_reason": reason,
             "raw_payload": raw_text,
-            "quarantined_at_utc": datetime.now(timezone.utc).isoformat(),
+            "quarantined_at_utc": datetime.now(UTC).isoformat(),
         }
     ).encode("utf-8")
     dlq_producer.produce(topic=KAFKA_DLQ_TOPIC, value=dlq_payload)

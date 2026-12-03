@@ -1,20 +1,26 @@
 # Importa biblioteca para programação assíncrona (async/await)
 import asyncio
+
 # Importa biblioteca para manipular dados no formato JSON
 import json
+
 # Importa biblioteca para registrar logs estruturados da aplicação
 import logging
+
 # Importa biblioteca para acessar variáveis de ambiente do sistema operacional
 import os
+
 # Importa biblioteca para capturar sinais do sistema (como Ctrl+C ou SIGTERM)
 import signal
+
 # Importa classes para trabalhar com datas, horários e fuso horário UTC
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 # Importa cliente WebSocket assíncrono para conectar na API da Binance
 import websockets
-# Importa o Producer do Kafka (compatível com Redpanda)
-from confluent_kafka import Producer
+
+# Importa o Producer e a exceção base do Kafka (compatível com Redpanda)
+from confluent_kafka import KafkaException, Producer
 
 # Configura o formato e nível padrão dos logs (INFO)
 logging.basicConfig(
@@ -113,7 +119,7 @@ async def stream_trades():
                         # Obtém o símbolo da criptomoeda (ex: BTCUSDT)
                         symbol = str(trade.get("s", "UNKNOWN"))
                         # Adiciona o timestamp UTC exato em que o dado foi ingerido pelo producer
-                        trade["ingested_at_utc"] = datetime.now(timezone.utc).isoformat()
+                        trade["ingested_at_utc"] = datetime.now(UTC).isoformat()
 
                         # Envia a mensagem de forma assíncrona para o tópico Kafka usando o símbolo como chave
                         producer.produce(
@@ -137,10 +143,17 @@ async def stream_trades():
                             )
 
             # Trata timeout caso o WebSocket fique 30s sem enviar nada
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 logger.warning("Timeout aguardando mensagem. Reconectando...")
-            # Trata qualquer outro erro de conexão ou processamento
-            except Exception as exc:
+            # Trata erros esperados de conexão WebSocket, rede, JSON ou Kafka
+            except (
+                websockets.WebSocketException,
+                OSError,
+                json.JSONDecodeError,
+                KafkaException,
+                ValueError,
+                TypeError,
+            ) as exc:
                 logger.warning("Conexão interrompida (%s). Tentando em %ds...", exc, backoff)
                 # Aguarda o tempo de backoff antes de tentar novamente
                 await asyncio.sleep(backoff)

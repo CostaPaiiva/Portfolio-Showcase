@@ -1,7 +1,9 @@
 # Importa biblioteca para converter strings/bytes JSON em objetos Python
 import json
+
 # Importa classes para trabalhar com data/hora e fuso horário UTC
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+
 # Importa Decimal para cálculos financeiros exatos (sem erros de ponto flutuante)
 from decimal import Decimal
 
@@ -61,7 +63,7 @@ class TradeEvent(BaseModel):
     # Propriedade calculada que converte o timestamp em milissegundos para datetime UTC
     @property
     def trade_timestamp(self) -> datetime:
-        return datetime.fromtimestamp(self.trade_time_ms / 1000, tz=timezone.utc)
+        return datetime.fromtimestamp(self.trade_time_ms / 1000, tz=UTC)
 
     # Propriedade calculada que retorna o valor financeiro total do trade (preço x quantidade)
     @property
