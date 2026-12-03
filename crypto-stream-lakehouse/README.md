@@ -46,9 +46,14 @@ crypto-stream-lakehouse/
 │   ├── contracts.py                # Data Contract (Pydantic), whitelist e limites de payload
 │   ├── producer.py                 # Ingestão WebSocket -> Redpanda com backoff exponencial
 │   └── consumer.py                 # Micro-batch, Parquet/Snappy no MinIO, UPSERT 1m e DLQ
+├── tests/
+│   └── test_pipeline.py            # Testes unitários (Data Contract, segurança e OHLCV/VWAP)
+├── ../.github/workflows/
+│   └── ci-devsecops-crypto.yml     # Esteira CI & DevSecOps (Ruff, Pytest, Bandit, Gitleaks, Trivy)
 ├── .env.example                    # Modelo de variáveis de ambiente
 ├── Dockerfile                      # Imagem Python 3.11-slim com usuário não-root
 ├── docker-compose.yml              # Orquestração com hardening de containers e rede isolada
+├── pyproject.toml                  # Configurações do Ruff (linter) e Pytest
 ├── requirements.txt                # Dependências Python fixadas
 └── README.md
 ```
@@ -80,7 +85,14 @@ Este projeto aplica diversas camadas de defesa em profundidade (*Defense in Dept
 - **Validação estrita com Pydantic e `Decimal`**: rejeita preços, quantidades ou IDs menores/iguais a zero (`gt=0`) e evita erros de precisão financeira usando `Decimal` em vez de `float` nos cálculos de VWAP.
 - **Quarentena + Dead Letter Queue (DLQ)**: payloads inválidos não derrubam o `consumer`; eles são desviados para o tópico `binance.trades.dlq` e registrados em `quarantine.invalid_trades` para auditoria forense.
 
-### 4. Boas Práticas para Evolução em Produção
+### 4. Esteira Automatizada de CI & DevSecOps (`ci-devsecops-crypto.yml`)
+O repositório conta com pipeline automatizado no GitHub Actions (executado em `push` e `pull_request` com `permissions: contents: read` por menor privilégio), aplicando *Shift-Left Security*:
+- **Qualidade e Testes (`Ruff` + `Pytest`)**: verifica estilo de código e executa os testes unitários do Data Contract, bloqueios de segurança e matemática OHLCV/VWAP.
+- **SAST (`Bandit`)**: análise estática de segurança no código Python em `src/` (`bandit -r src/ -ll`).
+- **Secret Scanning (`Gitleaks`)**: varre o histórico completo do Git para identificar vazamento acidental de senhas, chaves ou tokens.
+- **Container Security (`Trivy`)**: constrói a imagem Docker e escaneia vulnerabilidades (`CRITICAL` CVEs).
+
+### 5. Boas Práticas para Evolução em Produção
 - **Nunca versione o arquivo `.env`**: mantenha credenciais apenas fora do Git (recomendado adicionar `.env` ao `.gitignore` caso crie localmente) e **sempre substitua senhas de exemplo** (`troque_esta_senha_lakehouse`) por segredos fortes e aleatórios.
 - **Criptografia em trânsito**: em ambientes multi-host/produção, habilite **TLS/SASL** no Redpanda e **SSL/TLS** nas conexões com PostgreSQL e MinIO.
 - **Rotação e gestão de segredos**: prefira Docker Secrets ou um cofre de segredos (Vault, AWS Secrets Manager, GCP Secret Manager) em vez de variáveis de ambiente simples.
@@ -159,4 +171,11 @@ Deve retornar `ERROR: permission denied for table trades_1m`:
 docker exec -e PGPASSWORD="${POSTGRES_CONSUMER_PASSWORD}" crypto-postgres \
   psql -U svc_consumer -d "${POSTGRES_DB}" \
   -c "DELETE FROM analytics.trades_1m;"
+```
+
+### 4. Rodar Testes Unitários, Linter e SAST localmente
+```bash
+ruff check src tests
+pytest -v
+bandit -r src/ -ll
 ```
