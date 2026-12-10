@@ -29,3 +29,27 @@ output "kms_key_arn" {
   # Valor obtido do recurso aws_kms_key.datalake_pii
   value       = aws_kms_key.datalake_pii.arn
 }
+
+# Exporta o ARN da IAM Role assumida pelo pipeline ETL
+output "etl_role_arn" {
+  # Descrição do valor exportado
+  description = "ARN da IAM Role assumida pelo pipeline ETL"
+  # Valor obtido do recurso aws_iam_role.etl_pipeline
+  value       = aws_iam_role.etl_pipeline.arn
+}
+
+# Exporta o nome do segredo do PostgreSQL no Secrets Manager
+output "postgres_secret_name" {
+  # Descrição do valor exportado
+  description = "Nome do segredo do PostgreSQL no Secrets Manager"
+  # Valor obtido do recurso aws_secretsmanager_secret.postgres_etl
+  value       = aws_secretsmanager_secret.postgres_etl.name
+}
+
+# Exporta o ARN do segredo do PostgreSQL no Secrets Manager
+output "postgres_secret_arn" {
+  # Descrição do valor exportado
+  description = "ARN do segredo do PostgreSQL no Secrets Manager"
+  # Valor obtido do recurso aws_secretsmanager_secret.postgres_etl
+  value       = aws_secretsmanager_secret.postgres_etl.arn
+}
