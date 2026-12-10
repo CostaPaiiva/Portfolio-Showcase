@@ -1,13 +1,16 @@
 # Cloud DataLake Sentinel
 
-Ambiente local de infraestrutura para simulação e desenvolvimento de pipelines de dados e segurança em nuvem utilizando **LocalStack** (emulação de serviços AWS) e **PostgreSQL**, orquestrados via Docker Compose.
+Ambiente local de infraestrutura para simulação e desenvolvimento de pipelines de dados e segurança em nuvem utilizando **LocalStack** (emulação de serviços AWS), **Terraform** e **PostgreSQL**, orquestrados via Docker Compose.
 
 ## Estrutura do Projeto
 
 ```text
 cloud-datalake-sentinel/
 ├── detection/           # Regras e scripts de detecção
-├── infra/               # Configurações de infraestrutura
+├── infra/               # Infraestrutura como código (Terraform)
+│   ├── outputs.tf       # Outputs do bucket S3 e da chave KMS
+│   ├── providers.tf     # Configuração do provedor AWS para LocalStack
+│   └── storage_kms.tf   # Chave CMK (KMS) e bucket S3 com 4 camadas de defesa
 ├── pipeline/            # Pipelines de ingestão e processamento
 ├── security/            # Políticas e controles de segurança
 ├── sql/                 # Scripts e consultas SQL
@@ -25,9 +28,22 @@ O arquivo [docker-compose.yml](docker-compose.yml) sobe os seguintes containers 
 | `localstack` (`sentinel-localstack`) | `localstack/localstack:3.8.1` | `127.0.0.1:4567` | Emula serviços AWS (`s3`, `iam`, `sts`, `kms`, `secretsmanager`) |
 | `postgres` (`sentinel-postgres`) | `postgres:16-alpine` | `127.0.0.1:5439` | Banco de dados relacional com volume persistente e *healthcheck* |
 
+## Infraestrutura Provisionada (Terraform)
+
+Os arquivos em [infra/](infra/) provisionam no LocalStack:
+
+- **AWS KMS ([infra/storage_kms.tf](infra/storage_kms.tf)):** Chave CMK (`aws_kms_key.datalake_pii`) com rotação automática habilitada e alias `alias/sentinel-datalake-pii`.
+- **AWS S3 ([infra/storage_kms.tf](infra/storage_kms.tf)):** Bucket `sentinel-datalake-core` com 4 camadas de defesa:
+  1. **Block Public Access:** todas as 4 travas de acesso público ativadas.
+  2. **Versionamento:** habilitado contra sobrescrita e ransomware.
+  3. **Criptografia SSE-KMS:** padrão com a CMK criada e `bucket_key_enabled = true`.
+  4. **Bucket Policy (`DenyInsecureTransport`):** bloqueia qualquer acesso ao bucket sem HTTPS/TLS (`aws:SecureTransport = false`).
+
 ## Pré-requisitos
 
 - [Docker](https://www.docker.com/) e Docker Compose instalados.
+- [Terraform](https://www.terraform.io/) `>= 1.5.0`.
+- [AWS CLI](https://aws.amazon.com/cli/) e `jq` (opcional, para validação via terminal).
 
 ## Como Executar
 
@@ -42,12 +58,25 @@ O arquivo [docker-compose.yml](docker-compose.yml) sobe os seguintes containers 
    docker compose up -d
    ```
 
-3. **Verifique o status dos serviços:**
+3. **Provisione a infraestrutura com Terraform:**
    ```bash
-   docker compose ps
+   cd infra
+   terraform init
+   terraform plan
+   terraform apply -auto-approve
    ```
 
-4. **Para encerrar os serviços:**
+4. **Valide os recursos no LocalStack (opcional):**
+   ```bash
+   alias awssentinel='aws --profile localstack --endpoint-url=http://127.0.0.1:4567'
+
+   awssentinel s3 ls
+   awssentinel s3api get-bucket-encryption --bucket sentinel-datalake-core
+   awssentinel s3api get-public-access-block --bucket sentinel-datalake-core
+   awssentinel s3api get-bucket-policy --bucket sentinel-datalake-core | jq -r '.Policy' | jq .
+   ```
+
+5. **Para encerrar os serviços:**
    ```bash
    docker compose down
    ```
