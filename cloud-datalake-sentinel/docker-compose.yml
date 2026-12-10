@@ -1,0 +1,42 @@
+services:
+  localstack:
+    image: localstack/localstack:3.8.1
+    container_name: sentinel-localstack
+    mem_limit: 768m
+    ports:
+      - "127.0.0.1:4567:4566"
+    environment:
+      - SERVICES=s3,iam,sts,kms,secretsmanager
+      - DEBUG=0
+    volumes:
+      - sentinel_localstack_data:/var/lib/localstack
+    networks:
+      - sentinel-net
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: sentinel-postgres
+    mem_limit: 256m
+    ports:
+      - "127.0.0.1:5439:5432"
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - sentinel_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - sentinel-net
+
+volumes:
+  sentinel_localstack_data:
+  sentinel_pg_data:
+
+networks:
+  sentinel-net:
+    driver: bridge
