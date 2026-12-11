@@ -209,10 +209,14 @@ def run_pipeline() -> None:
     valid_count = 0
     quarantined_count = 0
 
+    # Permite sobrescrever host/porta via env quando executado dentro da rede Docker
+    pg_host = os.getenv("POSTGRES_HOST_OVERRIDE", db_cfg["host"])
+    pg_port = int(os.getenv("POSTGRES_PORT_OVERRIDE", db_cfg["port"]))
+
     # 3. Conexao com PostgreSQL para gravar eventos validos ou isolar suspeitos
     with psycopg.connect(
-        host=db_cfg["host"],
-        port=db_cfg["port"],
+        host=pg_host,
+        port=pg_port,
         dbname=db_cfg["dbname"],
         user=db_cfg["username"],
         password=db_cfg["password"],

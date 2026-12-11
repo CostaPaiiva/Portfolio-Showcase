@@ -33,6 +33,37 @@ services:
     networks:
       - sentinel-net
 
+  # Servico do pipeline ETL containerizado (ativado apenas com --profile etl)
+  pipeline:
+    build:
+      context: ./pipeline
+      dockerfile: Dockerfile
+    image: sentinel-pipeline:1.0
+    container_name: sentinel-pipeline
+    profiles: ["etl"]
+    mem_limit: 256m
+    # Hardening: sistema de arquivos somente leitura, /tmp em memoria e sem capabilities
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      # Usa os nomes internos dos containers na rede sentinel-net
+      - AWS_ENDPOINT_URL=http://sentinel-localstack:4566
+      - AWS_DEFAULT_REGION=us-east-1
+      - AWS_ACCESS_KEY_ID=test
+      - AWS_SECRET_ACCESS_KEY=test
+      - POSTGRES_HOST_OVERRIDE=sentinel-postgres
+      - POSTGRES_PORT_OVERRIDE=5432
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - sentinel-net
+
 volumes:
   sentinel_localstack_data:
   sentinel_pg_data:
