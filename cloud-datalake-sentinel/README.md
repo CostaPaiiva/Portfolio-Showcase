@@ -14,6 +14,7 @@ cloud-datalake-sentinel/
 ├── pipeline/            # Pipelines de ingestão e processamento
 ├── security/            # Políticas e controles de segurança
 ├── sql/                 # Scripts e consultas SQL
+│   └── 01_init_schema.sql # Modelagem inicial (schemas, tabelas, índices e role read-only)
 ├── .env.example         # Modelo de variáveis de ambiente
 ├── .gitignore
 └── docker-compose.yml   # Definição dos serviços (LocalStack e PostgreSQL)
@@ -38,6 +39,15 @@ Os arquivos em [infra/](infra/) provisionam no LocalStack:
   2. **Versionamento:** habilitado contra sobrescrita e ransomware.
   3. **Criptografia SSE-KMS:** padrão com a CMK criada e `bucket_key_enabled = true`.
   4. **Bucket Policy (`DenyInsecureTransport`):** bloqueia qualquer acesso ao bucket sem HTTPS/TLS (`aws:SecureTransport = false`).
+
+## Modelagem SQL (PostgreSQL)
+
+O script [sql/01_init_schema.sql](sql/01_init_schema.sql) inicializa o banco de forma idempotente com separação lógica em 3 camadas e controle de menor privilégio:
+
+- **`analytics.market_events` (Camada Curated):** eventos de mercado validados com restrições `CHECK` (`price_usd > 0`, `volume_24h >= 0`), rastreabilidade via `s3_raw_key` e índice por ativo e timestamp.
+- **`quarantine.rejected_events` (Dead-Letter / Quarentena):** payloads inválidos ou suspeitos armazenados em `JSONB` com `threat_category` e `rejection_reason` para perícia.
+- **`security.cloudtrail_events` (Auditoria / SIEM):** eventos compatíveis com AWS CloudTrail, com índices para consultas por operação, índice parcial para erros (`error_code IS NOT NULL`) e índice `GIN` sobre `raw_event`.
+- **`sentinel_analyst_ro` (Menor Privilégio):** *role* `NOLOGIN` com permissão apenas de `USAGE` e `SELECT` (incluindo tabelas futuras via `ALTER DEFAULT PRIVILEGES`) nos três *schemas*.
 
 ## Pré-requisitos
 
@@ -76,7 +86,21 @@ Os arquivos em [infra/](infra/) provisionam no LocalStack:
    awssentinel s3api get-bucket-policy --bucket sentinel-datalake-core | jq -r '.Policy' | jq .
    ```
 
-5. **Para encerrar os serviços:**
+5. **Aplique e valide o schema SQL no PostgreSQL:**
+   ```bash
+   set -a && source .env && set +a
+
+   # Aplica o schema de forma idempotente
+   docker exec -i sentinel-postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" < sql/01_init_schema.sql
+
+   # Lista as tabelas criadas nos 3 schemas
+   docker exec -i sentinel-postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "\dt (analytics|quarantine|security).*"
+
+   # Testa o bloqueio de escrita da role somente leitura (deve retornar permission denied)
+   docker exec -i sentinel-postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SET ROLE sentinel_analyst_ro; SELECT current_user; DELETE FROM security.cloudtrail_events;"
+   ```
+
+6. **Para encerrar os serviços:**
    ```bash
    docker compose down
    ```
