@@ -12,6 +12,8 @@ cloud-datalake-sentinel/
 │   ├── providers.tf     # Configuração do provedor AWS para LocalStack
 │   └── storage_kms.tf   # Chave CMK (KMS) e bucket S3 com 4 camadas de defesa
 ├── pipeline/            # Pipelines de ingestão e processamento
+│   ├── ingest.py        # Pipeline ETL com STS, Secrets Manager, Pydantic e quarentena
+│   └── requirements.txt # Dependências Python do pipeline
 ├── security/            # Políticas e controles de segurança
 ├── sql/                 # Scripts e consultas SQL
 │   └── 01_init_schema.sql # Modelagem inicial (schemas, tabelas, índices e role read-only)
@@ -48,6 +50,18 @@ O script [sql/01_init_schema.sql](sql/01_init_schema.sql) inicializa o banco de 
 - **`quarantine.rejected_events` (Dead-Letter / Quarentena):** payloads inválidos ou suspeitos armazenados em `JSONB` com `threat_category` e `rejection_reason` para perícia.
 - **`security.cloudtrail_events` (Auditoria / SIEM):** eventos compatíveis com AWS CloudTrail, com índices para consultas por operação, índice parcial para erros (`error_code IS NOT NULL`) e índice `GIN` sobre `raw_event`.
 - **`sentinel_analyst_ro` (Menor Privilégio):** *role* `NOLOGIN` com permissão apenas de `USAGE` e `SELECT` (incluindo tabelas futuras via `ALTER DEFAULT PRIVILEGES`) nos três *schemas*.
+
+## Pipeline de Ingestão (`pipeline/ingest.py`)
+
+O script [pipeline/ingest.py](pipeline/ingest.py) executa a ingestão de dados com controles de segurança aplicados de ponta a ponta:
+
+1. **Credenciais temporárias (STS):** assume a IAM Role `sentinel-etl-pipeline-role` com sessão temporária de 15 minutos (`DurationSeconds=900`).
+2. **Segredos em memória:** lê as credenciais do PostgreSQL no AWS Secrets Manager (`sentinel/postgres/etl`) sem gravar ou imprimir senhas.
+3. **Coleta e teste de defesa:** busca cotações reais na API pública da Kraken (com *fallback* determinístico) e injeta 3 cenários controlados de falha/ataque (preço negativo, SQL Injection e SSRF).
+4. **Contrato rígido (Pydantic):** valida tipos, formatos e bloqueia campos extras (`extra="forbid"`).
+5. **Roteamento seguro:**
+   - **Válidos:** gravados em `raw/` e `curated/` no S3 com criptografia **SSE-KMS** e inseridos de forma idempotente em `analytics.market_events`.
+   - **Inválidos/Suspeitos:** classificados (`SSRF_PROBE`, `SQL_INJECTION_ATTEMPT`, `DATA_QUALITY_OR_POISONING`), isolados em `quarantine/` no S3 e registrados em `quarantine.rejected_events`.
 
 ## Pré-requisitos
 
@@ -100,7 +114,15 @@ O script [sql/01_init_schema.sql](sql/01_init_schema.sql) inicializa o banco de 
    docker exec -i sentinel-postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SET ROLE sentinel_analyst_ro; SELECT current_user; DELETE FROM security.cloudtrail_events;"
    ```
 
-6. **Para encerrar os serviços:**
+6. **Instale as dependências e execute o pipeline de ingestão:**
+   ```bash
+   python3 -m venv .venv
+   source .venv/bin/activate
+   pip install -r pipeline/requirements.txt
+   python pipeline/ingest.py
+   ```
+
+7. **Para encerrar os serviços:**
    ```bash
    docker compose down
    ```
