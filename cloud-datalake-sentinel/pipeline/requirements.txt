@@ -1,8 +1,0 @@
-# SDK oficial da AWS para interagir com STS, Secrets Manager e S3 (no LocalStack)
-boto3>=1.35,<2.0
-# Validacao rigorosa de contratos de dados e schemas
-pydantic>=2.9,<3.0
-# Driver moderno do PostgreSQL com binarios pre-compilados
-psycopg[binary]>=3.2,<4.0
-# Cliente HTTP para coleta de cotacoes na API publica
-requests>=2.32,<3.0
