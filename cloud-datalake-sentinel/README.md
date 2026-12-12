@@ -12,6 +12,7 @@ cloud-datalake-sentinel/
 │   ├── providers.tf     # Configuração do provedor AWS para LocalStack
 │   └── storage_kms.tf   # Chave CMK (KMS) e bucket S3 com 4 camadas de defesa
 ├── pipeline/            # Pipelines de ingestão e processamento
+│   ├── Dockerfile       # Imagem Python 3.12-slim não-root para o pipeline ETL
 │   ├── ingest.py        # Pipeline ETL com STS, Secrets Manager, Pydantic e quarentena
 │   └── requirements.txt # Dependências Python do pipeline
 ├── security/            # Políticas e controles de segurança
@@ -30,6 +31,7 @@ O arquivo [docker-compose.yml](docker-compose.yml) sobe os seguintes containers 
 | :--- | :--- | :--- | :--- |
 | `localstack` (`sentinel-localstack`) | `localstack/localstack:3.8.1` | `127.0.0.1:4567` | Emula serviços AWS (`s3`, `iam`, `sts`, `kms`, `secretsmanager`) |
 | `postgres` (`sentinel-postgres`) | `postgres:16-alpine` | `127.0.0.1:5439` | Banco de dados relacional com volume persistente e *healthcheck* |
+| `pipeline` (`sentinel-pipeline`) | `sentinel-pipeline:1.0` | — | Pipeline ETL containerizado (perfil `etl`), usuário não-root, `read_only` e `cap_drop: ALL` |
 
 ## Infraestrutura Provisionada (Terraform)
 
@@ -114,13 +116,18 @@ O script [pipeline/ingest.py](pipeline/ingest.py) executa a ingestão de dados c
    docker exec -i sentinel-postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SET ROLE sentinel_analyst_ro; SELECT current_user; DELETE FROM security.cloudtrail_events;"
    ```
 
-6. **Instale as dependências e execute o pipeline de ingestão:**
-   ```bash
-   python3 -m venv .venv
-   source .venv/bin/activate
-   pip install -r pipeline/requirements.txt
-   python pipeline/ingest.py
-   ```
+6. **Execute o pipeline de ingestão (via Docker ou localmente):**
+   - **Via Docker Compose (perfil `etl`, recomendado):**
+     ```bash
+     docker compose --profile etl run --rm --build pipeline
+     ```
+   - **Ou localmente com Python:**
+     ```bash
+     python3 -m venv .venv
+     source .venv/bin/activate
+     pip install -r pipeline/requirements.txt
+     python pipeline/ingest.py
+     ```
 
 7. **Para encerrar os serviços:**
    ```bash
