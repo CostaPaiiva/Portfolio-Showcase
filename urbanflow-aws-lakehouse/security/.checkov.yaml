@@ -1,0 +1,14 @@
+# ==============================================================================
+# Configuração do Checkov para análise estática de segurança (SAST) no Terraform
+# ==============================================================================
+framework:
+  - terraform
+compact: true
+quiet: true
+skip-check:
+  # Exceções documentadas exclusivamente para laboratório descartável no LocalStack (ver docs/adr/001-storage-kms-security.md)
+  - CKV_AWS_18   # S3 access logging (evita bucket auxiliar de logs no lab)
+  - CKV_AWS_144  # S3 cross-region replication (LocalStack single-region)
+  - CKV2_AWS_61  # S3 lifecycle configuration (ambiente efêmero via terraform destroy)
+  - CKV2_AWS_62  # S3 event notifications (ingestão orientada a Kinesis, não S3 events)
+  - CKV2_AWS_57  # Secrets Manager automatic rotation (sem Lambda rotator neste lab)
