@@ -11,6 +11,11 @@ terraform {
       source  = "hashicorp/aws"
       version = "~> 5.60"
     }
+    # Provider random para gerar senhas seguras em runtime (sem hardcoded secrets)
+    random = {
+      source  = "hashicorp/random"
+      version = "~> 3.6"
+    }
   }
 }
 
