@@ -1,0 +1,36 @@
+# ==============================================================================
+# Terraform (CRÍTICO: o state armazena segredos e credenciais em texto plano)
+# ==============================================================================
+# Diretórios locais de plugins e módulos baixados pelo terraform init
+**/.terraform/
+# Arquivos de estado do Terraform (nunca versionar)
+*.tfstate
+*.tfstate.*
+# Arquivos de variáveis com valores reais/sensíveis (mantém apenas os .example)
+*.tfvars
+!*.tfvars.example
+# Logs de falha e arquivos de sobrescrita local
+crash.log
+override.tf
+override.tf.json
+
+# ==============================================================================
+# Python & testes
+# ==============================================================================
+# Bytecode compilado e cache do Python
+__pycache__/
+*.py[cod]
+# Ambiente virtual local
+.venv/
+# Cache do pytest
+.pytest_cache/
+
+# ==============================================================================
+# Segredos locais e sistema operacional
+# ==============================================================================
+# Variáveis de ambiente locais (mantém apenas o .env.example)
+.env
+.env.*
+!.env.example
+# Metadados do macOS
+.DS_Store
