@@ -1,0 +1,6 @@
+# SDK oficial da AWS para Python (interação com S3, KMS, Glue, etc.)
+boto3==1.35.99
+# Biblioteca para validação de dados e definição de schemas com type hints
+pydantic==2.10.4
+# Biblioteca para realizar requisições HTTP/HTTPS (ex: consumo de APIs externas)
+requests==2.32.3
