@@ -30,6 +30,7 @@ This repository is designed to give recruiters and engineering teams a fast, cle
 
 | Project | Area | Summary | Link |
 |---|---|---|---|
+| **urbanflow-aws-lakehouse** *(In Progress)* | AWS Data Lakehouse & DevSecOps | **🚧 Currently building:** Medallion Lakehouse on AWS/LocalStack with Terraform IaC (KMS CMK, hardened S3 buckets with SSE-KMS/TLS/Bucket Keys, Kinesis, SQS DLQ, Secrets Manager, CloudWatch Logs, least-privilege IAM roles with `sts:ExternalId`), Checkov SAST, Citi Bike NYC & Open-Meteo ingestion producer, Pydantic v2 consumer to S3 Bronze/DLQ, and non-root Dockerfile | [Open project](./urbanflow-aws-lakehouse/README.md) |
 | **CineLake-AI** | Data Engineering, MLOps & Agentic AI | End-to-end movie data platform (MovieLens & TMDb → MinIO Parquet → PostgreSQL + pgvector → dbt → Kafka + DLQ → 4 Recommenders + MLflow → FastAPI + Redis + RAG/MCP) with Prometheus/Grafana, Chaos Lab, Terraform, and CI/CD | [Open project](./CineLake-AI/README.md) |
 | **crypto-stream-lakehouse** | Data Engineering & DevSecOps | Real-time streaming pipeline (Binance WebSocket → Redpanda → MinIO Parquet → PostgreSQL OHLCV/VWAP) with Pydantic Data Contracts, Quarantine/DLQ, RBAC, container hardening, and CI DevSecOps (Ruff, Pytest, Bandit, Gitleaks, Trivy) | [Open project](./crypto-stream-lakehouse/README.md) |
 | **licitacoes-risk-intelligence-platform** | Data Engineering & Risk ML | End-to-end public procurement risk intelligence platform (PostgreSQL Star Schema, IsolationForest + KMeans, explainable risk drivers, Docker Compose, and Streamlit/Plotly dashboard) | [Open project](./licitacoes-risk-intelligence-platform/README.md) |
@@ -66,7 +67,8 @@ Portfolio-showcase/
 ├── CineLake-AI/                       # Data Platform, Kafka, dbt, MLflow, Recommender & RAG+MCP
 ├── crypto-stream-lakehouse/           # Real-Time Streaming Lakehouse + DevSecOps
 ├── licitacoes-risk-intelligence-platform/ # Public procurement risk intelligence (Postgres, ML, Streamlit)
-└── plataforma-inteligencia-concursos/ # ETL & Analytics platform
+├── plataforma-inteligencia-concursos/ # ETL & Analytics platform
+└── urbanflow-aws-lakehouse/           # [In Progress] AWS/LocalStack Medallion Lakehouse (Terraform, KMS, Kinesis, IAM, Pydantic)
 ```
 
 ---
