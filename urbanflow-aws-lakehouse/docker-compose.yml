@@ -1,0 +1,53 @@
+# Orquestracao dos servicos locais do Lakehouse UrbanFlow
+services:
+  # Catalogo de dados Project Nessie (API Iceberg REST + versionamento Git-like)
+  nessie:
+    # Imagem oficial fixada na versao 0.99.0 para reprodutibilidade
+    image: ghcr.io/projectnessie/nessie:0.99.0
+    # Nome fixo do container para facilitar logs e comunicacao na rede
+    container_name: urbanflow-nessie
+    # Reinicia automaticamente em caso de falha, exceto se parado manualmente
+    restart: unless-stopped
+    # Limite maximo de memoria RAM permitido pelo cgroup (evita consumir toda a VPS)
+    mem_limit: 512m
+    # Limite de uso de CPU (1 vCPU)
+    cpus: 1.0
+    # Expoe a porta 19120 apenas no localhost (mais seguro que expor para 0.0.0.0)
+    ports:
+      - "127.0.0.1:19120:19120"
+    environment:
+      # Travamento explicito da heap JVM abaixo do cgroup (critico com Swap: 0B)
+      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx320m"
+
+      # Store efemero para laboratorio descartavel (em producao: JDBC/PostgreSQL)
+      NESSIE_VERSION_STORE_TYPE: "IN_MEMORY"
+
+      # Iceberg REST Catalog com 2 warehouses isolados nos buckets KMS do LocalStack
+      NESSIE_CATALOG_DEFAULT_WAREHOUSE: "silver"
+      NESSIE_CATALOG_WAREHOUSES_SILVER_LOCATION: "s3://urbanflow-silver/iceberg"
+      NESSIE_CATALOG_WAREHOUSES_GOLD_LOCATION: "s3://urbanflow-gold/iceberg"
+
+      # Endpoint S3 interno via rede bridge do LocalStack (path-style obrigatorio)
+      NESSIE_CATALOG_SERVICE_S3_DEFAULT_OPTIONS_ENDPOINT: "http://localstack-lab:4566"
+      # Regiao AWS padrao usada pelo LocalStack
+      NESSIE_CATALOG_SERVICE_S3_DEFAULT_OPTIONS_REGION: "us-east-1"
+      # Forca URL no formato http://host/bucket/objeto (necessario para LocalStack)
+      NESSIE_CATALOG_SERVICE_S3_DEFAULT_OPTIONS_PATH_STYLE_ACCESS: "true"
+      # Usa credenciais estaticas para o ambiente local de testes
+      NESSIE_CATALOG_SERVICE_S3_DEFAULT_OPTIONS_AUTH_TYPE: "STATIC"
+      # Referencia interna (URN) onde o Quarkus/Nessie busca as credenciais S3 abaixo
+      NESSIE_CATALOG_SERVICE_S3_DEFAULT_OPTIONS_ACCESS_KEY: "urn:nessie-secret:quarkus:nessie.catalog.secrets.s3"
+      # Access Key ficticia aceita pelo LocalStack
+      NESSIE_CATALOG_SECRETS_S3_NAME: "test"
+      # Secret Key ficticia aceita pelo LocalStack
+      NESSIE_CATALOG_SECRETS_S3_SECRET: "test"
+    # Conecta o Nessie a rede externa do LocalStack para enxergar o host localstack-lab
+    networks:
+      - localstack_net
+
+# Definicao das redes Docker utilizadas
+networks:
+  # Reutiliza a rede bridge ja criada pelo ambiente LocalStack
+  localstack_net:
+    name: localstack_cloudsec-net
+    external: true
