@@ -9,6 +9,7 @@ Projeto de Lakehouse em arquitetura **Medallion** (`bronze`, `silver`, `gold`) c
 ### 1. Governança de Repositório e Segurança
 - [`.gitignore`](.gitignore): bloqueia o versionamento de arquivos sensíveis (`*.tfstate`, `*.tfvars`, `.env`, caches Python).
 - [`docs/adr/001-storage-kms-security.md`](docs/adr/001-storage-kms-security.md): **ADR 001** documentando as decisões de criptografia (CMK), FinOps (S3 Bucket Keys), hardening de S3 e limitações do LocalStack Community.
+- [`docs/adr/002-lakehouse-engine-wap.md`](docs/adr/002-lakehouse-engine-wap.md): **ADR 002** documentando a escolha de **Project Nessie** (sem Hive Metastore), **DuckDB + PyIceberg** (em vez de Trino, respeitando `Swap: 0B`), warehouses separados (`silver`/`gold`), store `IN_MEMORY` e enforcement de RBAC + FinOps.
 - [`security/.checkov.yaml`](security/.checkov.yaml): configuração de análise estática de segurança (SAST) com **Checkov** para o Terraform, com exceções documentadas para o laboratório descartável no LocalStack.
 
 ### 2. Infraestrutura Terraform (`infra/terraform/`)
@@ -32,6 +33,13 @@ Projeto de Lakehouse em arquitetura **Medallion** (`bronze`, `silver`, `gold`) c
 - [`producer.py`](ingestion/producer.py): coleta dados reais da API **Citi Bike NYC (GBFS)** e clima de NYC via **Open-Meteo**, enviando os eventos ao Kinesis com credenciais temporárias STS.
 - [`consumer.py`](ingestion/consumer.py): consome registros do Kinesis, valida via Pydantic e grava lotes NDJSON particionados no bucket **S3 Bronze** com **SSE-KMS**; payloads inválidos são encaminhados para a **SQS DLQ** com hash SHA-256.
 - [`Dockerfile`](ingestion/Dockerfile): imagem enxuta `python:3.12-slim` executando como usuário não-root (`urbanflow`).
+
+### 4. Lakehouse, Catálogo Nessie e WAP (`lakehouse/` + `docker-compose.yml`)
+- [`docker-compose.yml`](docker-compose.yml): orquestra o catálogo **Project Nessie** (`ghcr.io/projectnessie/nessie:0.99.0`, API Iceberg REST + branches Git-like, `IN_MEMORY`, limite `512m` e heap `-Xmx320m`, warehouses `silver` e `gold` no LocalStack) e o serviço opcional **`lakehouse`** (via `profiles: [lakehouse]`, limite `1024m`).
+- [`__init__.py`](lakehouse/__init__.py): define `lakehouse` como pacote Python.
+- [`requirements.txt`](lakehouse/requirements.txt): dependências do motor e pipeline (`boto3`, `requests`, `duckdb`, `pyiceberg[pyarrow]`, `dbt-duckdb`, `soda-core-duckdb`, `dagster`).
+- [`Dockerfile`](lakehouse/Dockerfile): imagem enxuta `python:3.11-slim` que reutiliza `ingestion/aws_session.py` (STS/Secrets Manager) e executa como usuário não-root (`urbanflow`).
+- [`catalog.py`](lakehouse/catalog.py): implementa `build_transformer_context()` (assume `urbanflow-transformer-role` via STS e lê o segredo no Secrets Manager), `NessieBranchClient` (API v2 para `create_branch`, `merge_branch` e `delete_branch` no padrão **Write-Audit-Publish**) e `load_iceberg_catalog()` (conexão PyIceberg + PyArrow ao warehouse e branch desejados).
 
 ---
 
@@ -58,4 +66,16 @@ python -m ingestion.producer
 
 # Consumir do Kinesis, validar contratos e persistir no S3 Bronze (ou SQS DLQ)
 python -m ingestion.consumer
+```
+
+### Catálogo Nessie e Imagem Lakehouse
+
+Com a rede externa `localstack_cloudsec-net` ativa:
+
+```bash
+# Subir o catalogo Project Nessie
+docker compose up -d nessie
+
+# Construir a imagem do servico opcional lakehouse
+docker compose --profile lakehouse build lakehouse
 ```
