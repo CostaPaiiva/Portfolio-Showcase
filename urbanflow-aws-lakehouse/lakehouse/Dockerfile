@@ -14,10 +14,17 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 # Define /app como diretorio de trabalho padrao dentro do container
 WORKDIR /app
 
+# Binario estatico do uv (~15 MB): resolve dependencias em segundos e baixa wheels em paralelo
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+
 # Copia apenas o requirements.txt primeiro para aproveitar o cache de camadas do Docker
 COPY lakehouse/requirements.txt ./requirements.txt
-# Instala as dependencias Python sem guardar cache do pip (reduz tamanho da imagem)
-RUN pip install --no-cache-dir -r requirements.txt
+# Instala dependencias via uv sem cache e bloqueando compilacao C++ (exige wheels prontos)
+RUN uv pip install --system --no-cache \
+    --only-binary duckdb \
+    --only-binary pyarrow \
+    --only-binary grpcio \
+    -r requirements.txt
 
 # Reutiliza o helper de STS/Secrets Manager da ingestao (zero duplicacao de codigo de seguranca)
 COPY ingestion/__init__.py ./ingestion/__init__.py

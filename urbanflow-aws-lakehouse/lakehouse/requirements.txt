@@ -2,8 +2,8 @@
 boto3>=1.35,<2
 # Cliente HTTP para chamadas REST ao catalogo Nessie (branches, merges, tags)
 requests>=2.32,<3
-# Motor SQL analitico (OLAP) leve e in-process para consultas rapidas
-duckdb>=0.10,<2
+# Motor SQL analitico (OLAP) travado na v1+ para evitar backtracking em versoes 0.10 antigas
+duckdb>=1.0,<2
 # Biblioteca Python do Apache Iceberg com suporte a Arrow/Parquet
 pyiceberg[pyarrow]>=0.7,<1
 # Adaptador do dbt-core para executar transformacoes SQL usando DuckDB
