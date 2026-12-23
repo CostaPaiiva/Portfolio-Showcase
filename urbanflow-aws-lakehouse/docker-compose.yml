@@ -45,6 +45,44 @@ services:
     networks:
       - localstack_net
 
+  # Servico efemero do pipeline Lakehouse (Dagster, dbt, Soda, PyIceberg e DuckDB)
+  lakehouse:
+    # Constroi a imagem usando o contexto da raiz e o Dockerfile em lakehouse/
+    build:
+      context: .
+      dockerfile: lakehouse/Dockerfile
+    # Nome e tag local da imagem gerada
+    image: urbanflow-lakehouse:local
+    # Nome fixo do container
+    container_name: urbanflow-lakehouse
+    # Profile opcional: so sobe quando executado com "--profile lakehouse"
+    profiles:
+      - lakehouse
+    # Limite maximo de memoria RAM (1 GiB) para proteger a VPS sem swap
+    mem_limit: 1024m
+    # Limite de uso de CPU (2 vCPUs)
+    cpus: 2.0
+    # Garante que o servico nessie seja iniciado antes do lakehouse
+    depends_on:
+      - nessie
+    environment:
+      # Endpoint interno do LocalStack na rede bridge do Docker
+      AWS_ENDPOINT_URL: "http://localstack-lab:4566"
+      # Regiao AWS padrao do laboratorio
+      AWS_DEFAULT_REGION: "us-east-1"
+      # Credenciais base ficticias aceitas pelo LocalStack (para assumir a role via STS)
+      AWS_ACCESS_KEY_ID: "test"
+      AWS_SECRET_ACCESS_KEY: "test"
+      # External ID exigido na trust policy para assumir a role (protecao confused deputy)
+      URBANFLOW_EXTERNAL_ID: "urbanflow-localstack-lab"
+      # ARN da role IAM que o transformador assume via STS em runtime
+      URBANFLOW_TRANSFORMER_ROLE_ARN: "arn:aws:iam::000000000000:role/urbanflow-transformer-role"
+      # Nome do segredo no Secrets Manager com URI do catalogo Nessie e alias KMS
+      URBANFLOW_CATALOG_SECRET: "urbanflow/lakehouse/catalog-credentials"
+    # Conecta na mesma rede externa do LocalStack e do Nessie
+    networks:
+      - localstack_net
+
 # Definicao das redes Docker utilizadas
 networks:
   # Reutiliza a rede bridge ja criada pelo ambiente LocalStack
