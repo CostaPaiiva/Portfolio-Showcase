@@ -34,7 +34,7 @@ services:
       # Forca URL no formato http://host/bucket/objeto (necessario para LocalStack)
       NESSIE_CATALOG_SERVICE_S3_DEFAULT_OPTIONS_PATH_STYLE_ACCESS: "true"
       # Usa as credenciais globais da aplicacao (AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY)
-      NESSIE_CATALOG_SERVICE_S3_DEFAULT_OPTIONS_AUTH_TYPE: "APPLICATION_GLOBAL"
+      NESSIE_CATALOG_SERVICE_S3_DEFAULT_OPTIONS_AUTH_MODE: "APPLICATION_GLOBAL"
       # Access Key ficticia aceita pelo LocalStack
       AWS_ACCESS_KEY_ID: "test"
       # Secret Key ficticia aceita pelo LocalStack
