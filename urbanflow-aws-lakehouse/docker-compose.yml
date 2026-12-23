@@ -33,14 +33,14 @@ services:
       NESSIE_CATALOG_SERVICE_S3_DEFAULT_OPTIONS_REGION: "us-east-1"
       # Forca URL no formato http://host/bucket/objeto (necessario para LocalStack)
       NESSIE_CATALOG_SERVICE_S3_DEFAULT_OPTIONS_PATH_STYLE_ACCESS: "true"
-      # Usa credenciais estaticas para o ambiente local de testes
-      NESSIE_CATALOG_SERVICE_S3_DEFAULT_OPTIONS_AUTH_TYPE: "STATIC"
-      # Referencia interna (URN) onde o Quarkus/Nessie busca as credenciais S3 abaixo
-      NESSIE_CATALOG_SERVICE_S3_DEFAULT_OPTIONS_ACCESS_KEY: "urn:nessie-secret:quarkus:nessie.catalog.secrets.s3"
+      # Usa as credenciais globais da aplicacao (AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY)
+      NESSIE_CATALOG_SERVICE_S3_DEFAULT_OPTIONS_AUTH_TYPE: "APPLICATION_GLOBAL"
       # Access Key ficticia aceita pelo LocalStack
-      NESSIE_CATALOG_SECRETS_S3_NAME: "test"
+      AWS_ACCESS_KEY_ID: "test"
       # Secret Key ficticia aceita pelo LocalStack
-      NESSIE_CATALOG_SECRETS_S3_SECRET: "test"
+      AWS_SECRET_ACCESS_KEY: "test"
+      # Regiao AWS padrao para o SDK do Nessie
+      AWS_REGION: "us-east-1"
     # Conecta o Nessie a rede externa do LocalStack para enxergar o host localstack-lab
     networks:
       - localstack_net
