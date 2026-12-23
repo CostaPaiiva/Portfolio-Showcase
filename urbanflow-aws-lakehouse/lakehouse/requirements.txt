@@ -1,0 +1,14 @@
+# SDK oficial da AWS para acessar o S3 (ou LocalStack em ambiente local)
+boto3>=1.35,<2
+# Cliente HTTP para chamadas REST ao catalogo Nessie (branches, merges, tags)
+requests>=2.32,<3
+# Motor SQL analitico (OLAP) leve e in-process para consultas rapidas
+duckdb>=0.10,<2
+# Biblioteca Python do Apache Iceberg com suporte a Arrow/Parquet
+pyiceberg[pyarrow]>=0.7,<1
+# Adaptador do dbt-core para executar transformacoes SQL usando DuckDB
+dbt-duckdb>=1.8,<2
+# Motor de qualidade de dados (Soda Core) integrado ao DuckDB
+soda-core-duckdb>=3.3,<4
+# Orquestrador de pipelines de dados (agenda e coordena o fluxo WAP)
+dagster>=1.8,<2
