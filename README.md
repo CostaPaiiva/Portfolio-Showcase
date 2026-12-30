@@ -8,8 +8,13 @@ This repository is designed to give recruiters and engineering teams a fast, cle
   <img alt="Python" src="https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white">
   <img alt="SQL" src="https://img.shields.io/badge/SQL-PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white">
   <img alt="Data Engineering" src="https://img.shields.io/badge/Data_Engineering-Streaming_%26_Lakehouse-2EA44F?style=flat-square">
+  <img alt="AWS" src="https://img.shields.io/badge/AWS-LocalStack_%7C_S3_%7C_Kinesis_%7C_KMS_%7C_IAM-232F3E?style=flat-square&logo=amazonaws&logoColor=white">
+  <img alt="Terraform" src="https://img.shields.io/badge/Terraform-IaC-7B42BC?style=flat-square&logo=terraform&logoColor=white">
+  <img alt="Lakehouse" src="https://img.shields.io/badge/Lakehouse-Iceberg_%7C_Nessie_%7C_DuckDB-00ADD8?style=flat-square">
+  <img alt="Orchestration" src="https://img.shields.io/badge/Orchestration-Dagster_%7C_Airflow_%7C_dbt-4F43DD?style=flat-square">
+  <img alt="Data Quality" src="https://img.shields.io/badge/Data_Quality-Soda_Core_%7C_Pydantic-E92063?style=flat-square">
   <img alt="Docker" src="https://img.shields.io/badge/Docker-Compose-2496ED?style=flat-square&logo=docker&logoColor=white">
-  <img alt="DevSecOps" src="https://img.shields.io/badge/DevSecOps-Bandit_%7C_Gitleaks_%7C_Trivy-E24329?style=flat-square&logo=githubactions&logoColor=white">
+  <img alt="DevSecOps" src="https://img.shields.io/badge/DevSecOps-Checkov_%7C_Bandit_%7C_Gitleaks_%7C_Trivy-E24329?style=flat-square&logo=githubactions&logoColor=white">
   <img alt="Machine Learning" src="https://img.shields.io/badge/Machine_Learning-AutoML-orange?style=flat-square">
 </p>
 
@@ -21,7 +26,7 @@ This repository is designed to give recruiters and engineering teams a fast, cle
 |---|---|
 | **Focus** | Data Engineering (Batch & Real-Time Streaming), Data Lakehouse, DevSecOps, and Machine Learning |
 | **Core Languages** | Python, SQL |
-| **Data & Infra Stack** | Redpanda (Kafka API), Apache Airflow, PySpark, dbt, MinIO (S3), Parquet, PostgreSQL, Docker |
+| **Data & Infra Stack** | AWS (S3, Kinesis, SQS, KMS, IAM, Secrets Manager, CloudWatch Logs), LocalStack, Terraform, Apache Iceberg, Project Nessie, DuckDB, Dagster, Soda Core, Redpanda (Kafka API), Apache Airflow, PySpark, dbt, MinIO (S3), Parquet, PostgreSQL, Docker |
 | **Engineering Standards** | Data Contracts (Pydantic), ADRs, RBAC/IAM Least Privilege, Automated CI & Security Scanning |
 
 ---
@@ -78,12 +83,13 @@ Portfolio-showcase/
 | Category | Technologies |
 |---|---|
 | **Languages** | Python, SQL |
-| **Streaming & Messaging** | Apache Kafka, Redpanda (Kafka API), WebSockets, `confluent-kafka` |
-| **Batch & Lakehouse** | Apache Airflow, PySpark, dbt, MinIO (S3), Apache Parquet / PyArrow |
-| **Data Quality & Analytics** | Pydantic (Data Contracts), Great Expectations, PostgreSQL 16 (`pgvector`), Pandas, NumPy |
+| **Cloud & AWS (LocalStack)** | S3 (SSE-KMS, Bucket Keys, TLS), Kinesis, SQS (DLQ), KMS (CMK), IAM (STS `AssumeRole` + `ExternalId`), Secrets Manager, CloudWatch Logs |
+| **Streaming & Messaging** | AWS Kinesis, SQS, Apache Kafka, Redpanda (Kafka API), WebSockets, `confluent-kafka` |
+| **Batch & Lakehouse** | Apache Iceberg, Project Nessie, DuckDB, Dagster (WAP), Apache Airflow, PySpark, dbt, MinIO (S3), Apache Parquet / PyArrow |
+| **Data Quality & Analytics** | Soda Core, Pydantic (Data Contracts), Great Expectations, PostgreSQL 16 (`pgvector`), Pandas, NumPy |
 | **Machine Learning & AI** | Scikit-learn, XGBoost, LightGBM, CatBoost, MLflow, Sentence Transformers, MCP |
 | **APIs, BI & Dashboards** | FastAPI, Redis, Apache Superset, Streamlit, Dash, Plotly, Power BI |
-| **DevSecOps & Infra** | Docker, Docker Compose, Terraform, Prometheus, Grafana, GitHub Actions, Ruff, Mypy, Pytest, Bandit, Gitleaks, Trivy |
+| **DevSecOps & Infra** | Terraform, Checkov, Docker, Docker Compose, Prometheus, Grafana, GitHub Actions, Ruff, Mypy, Pytest, Bandit, Gitleaks, Trivy |
 
 ---
 
