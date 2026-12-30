@@ -1,0 +1,81 @@
+# Versão do formato de schema do dbt (versão 2 é o padrão atual)
+version: 2
+
+# Lista de modelos documentados e testados neste arquivo
+models:
+  # Nome do primeiro modelo (camada Silver de status das estações)
+  - name: stg_station_status
+    # Descrição textual do propósito do modelo para documentação
+    description: "Camada Silver deduplicada de disponibilidade das estacoes Citi Bike NYC."
+    # Lista de colunas com testes de qualidade associados
+    columns:
+      # Coluna com identificador único da estação
+      - name: station_id
+        # Testes de qualidade de dados executados pelo dbt
+        data_tests:
+          # Garante que não existam valores nulos em station_id
+          - not_null
+      # Coluna com a data do registro
+      - name: trip_date
+        # Testes de qualidade de dados
+        data_tests:
+          # Garante que não existam valores nulos em trip_date
+          - not_null
+      # Coluna com a taxa de ocupação calculada
+      - name: occupancy_rate
+        # Testes de qualidade de dados
+        data_tests:
+          # Garante que não existam valores nulos em occupancy_rate
+          - not_null
+
+  # Nome do segundo modelo (camada Silver de clima horário)
+  - name: stg_weather_hourly
+    # Descrição textual do propósito do modelo
+    description: "Camada Silver deduplicada de clima horario de NYC (Open-Meteo)."
+    # Lista de colunas com testes de qualidade
+    columns:
+      # Coluna com o nome padronizado da cidade
+      - name: city
+        # Testes de qualidade de dados
+        data_tests:
+          # Garante que não existam valores nulos em city
+          - not_null
+      # Coluna com a data da observação
+      - name: trip_date
+        # Testes de qualidade de dados
+        data_tests:
+          # Garante que não existam valores nulos em trip_date
+          - not_null
+      # Coluna com a temperatura em graus Celsius
+      - name: temperature_c
+        # Testes de qualidade de dados
+        data_tests:
+          # Garante que não existam valores nulos em temperature_c
+          - not_null
+
+  # Nome do terceiro modelo (camada Gold agregada diária)
+  - name: mart_daily_mobility_weather
+    # Descrição textual do propósito do modelo
+    description: "Camada Gold agregada por trip_date cruzando mobilidade urbana e clima."
+    # Lista de colunas com testes de qualidade
+    columns:
+      # Coluna chave da agregação diária
+      - name: trip_date
+        # Testes de qualidade de dados
+        data_tests:
+          # Garante que trip_date nunca seja nulo
+          - not_null
+          # Garante que cada data apareça apenas uma vez (unicidade)
+          - unique
+      # Coluna com o total de estações ativas no dia
+      - name: active_stations
+        # Testes de qualidade de dados
+        data_tests:
+          # Garante que não existam valores nulos em active_stations
+          - not_null
+      # Coluna com a taxa média de ocupação no dia
+      - name: avg_occupancy_rate
+        # Testes de qualidade de dados
+        data_tests:
+          # Garante que não existam valores nulos em avg_occupancy_rate
+          - not_null
