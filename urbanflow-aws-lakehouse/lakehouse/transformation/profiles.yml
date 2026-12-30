@@ -1,0 +1,16 @@
+# Nome do profile referenciado em dbt_project.yml (profile: urbanflow)
+urbanflow:
+  # Define o ambiente (target) padrão a ser utilizado quando nenhum for passado via CLI
+  target: wap
+  # Mapeamento dos ambientes de execução disponíveis para este profile
+  outputs:
+    # Nome do ambiente de execução (Write-Audit-Publish)
+    wap:
+      # Tipo do adaptador/banco de dados utilizado pelo dbt
+      type: duckdb
+      # Caminho do arquivo DuckDB lido da variável de ambiente ou '/tmp/urbanflow_wap.duckdb' por padrão
+      path: "{{ env_var('URBANFLOW_DUCKDB_PATH', '/tmp/urbanflow_wap.duckdb') }}"
+      # Schema padrão de destino (usado apenas quando o modelo não define +schema customizado)
+      schema: main
+      # Quantidade de threads paralelas que o dbt pode usar para executar os modelos
+      threads: 2
