@@ -1,0 +1,31 @@
+# Nome identificador do projeto dbt
+name: urbanflow_lakehouse
+# Versão atual do projeto dbt
+version: "1.0.0"
+# Versão do formato de configuração do dbt (sempre 2 nas versões modernas)
+config-version: 2
+
+# Nome do profile (definido em profiles.yml) usado para conectar ao DuckDB
+profile: urbanflow
+
+# Lista de diretórios onde ficam os modelos SQL/Python do dbt
+model-paths: ["models"]
+# Lista de diretórios onde ficam as macros SQL reutilizáveis do dbt
+macro-paths: ["macros"]
+
+# Bloco de configurações padrão aplicadas aos modelos do projeto
+models:
+  # Escopo do projeto urbanflow_lakehouse
+  urbanflow_lakehouse:
+    # Configurações para os modelos dentro da pasta models/silver/
+    silver:
+      # Define o schema de destino como "silver"
+      +schema: silver
+      # Materializa os modelos da camada Silver como tabelas físicas
+      +materialized: table
+    # Configurações para os modelos dentro da pasta models/gold/
+    gold:
+      # Define o schema de destino como "gold"
+      +schema: gold
+      # Materializa os modelos da camada Gold como tabelas físicas
+      +materialized: table
