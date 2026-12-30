@@ -41,6 +41,15 @@ Projeto de Lakehouse em arquitetura **Medallion** (`bronze`, `silver`, `gold`) c
 - [`Dockerfile`](lakehouse/Dockerfile): imagem enxuta `python:3.11-slim` que reutiliza `ingestion/aws_session.py` (STS/Secrets Manager) e executa como usuário não-root (`urbanflow`).
 - [`catalog.py`](lakehouse/catalog.py): implementa `build_transformer_context()` (assume `urbanflow-transformer-role` via STS e lê o segredo no Secrets Manager), `NessieBranchClient` (API v2 para `create_branch`, `merge_branch` e `delete_branch` no padrão **Write-Audit-Publish**) e `load_iceberg_catalog()` (conexão PyIceberg + PyArrow ao warehouse e branch desejados).
 
+### 5. Camada de Transformação (`lakehouse/bronze_loader.py` + `lakehouse/transformation/`)
+- [`bronze_loader.py`](lakehouse/bronze_loader.py): lê arquivos NDJSON (`.jsonl`) da camada **Bronze** no S3 via credenciais temporárias STS (`urbanflow-transformer-role`) e materializa as tabelas `bronze.raw_station_status` e `bronze.raw_weather_hourly` no DuckDB usando `read_json_auto(..., union_by_name = true)`.
+- [`dbt_project.yml`](lakehouse/transformation/dbt_project.yml): configuração principal do projeto dbt `urbanflow_lakehouse`, definindo materialização como tabela física nos schemas `silver` e `gold`.
+- [`generate_schema_name.sql`](lakehouse/transformation/macros/generate_schema_name.sql): macro que sobrescreve o padrão do dbt para manter os nomes exatos de schema (`silver`, `gold`) sem prefixar o `target.schema`.
+- [`stg_station_status.sql`](lakehouse/transformation/models/silver/stg_station_status.sql): modelo **Silver** que tipa, filtra registros inválidos, deduplica por `(station_id, trip_date)` e calcula `total_capacity` e `occupancy_rate`.
+- [`stg_weather_hourly.sql`](lakehouse/transformation/models/silver/stg_weather_hourly.sql): modelo **Silver** que padroniza `city`, tipa e deduplica dados climáticos horários e classifica `weather_condition` (`rain`, `freezing`, `clear_or_cloudy`).
+- [`mart_daily_mobility_weather.sql`](lakehouse/transformation/models/gold/mart_daily_mobility_weather.sql): modelo **Gold** que agrega mobilidade e clima por `trip_date` via `LEFT JOIN`, criando a flag `is_rainy_day`.
+- [`schema.yml`](lakehouse/transformation/models/schema.yml): documentação e testes de qualidade de dados (`not_null` e `unique`) para os modelos Silver e Gold.
+
 ---
 
 ## Como executar localmente (LocalStack)
