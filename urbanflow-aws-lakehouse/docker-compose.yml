@@ -16,8 +16,14 @@ services:
     ports:
       - "127.0.0.1:19120:19120"
     environment:
-      # Travamento explicito da heap JVM abaixo do cgroup (critico com Swap: 0B)
-      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx320m"
+      # Travamento da heap JVM + opcoes S3 do Nessie via APPLICATION_GLOBAL (heranca padrao AWS/IAM Role)
+      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx320m -Dnessie.catalog.service.s3.default-options.auth-type=APPLICATION_GLOBAL -Dnessie.catalog.service.s3.default-options.endpoint=http://localstack-lab:4566 -Dnessie.catalog.service.s3.default-options.region=us-east-1 -Dnessie.catalog.service.s3.default-options.path-style-access=true"
+      # Access Key ficticia aceita pelo LocalStack
+      AWS_ACCESS_KEY_ID: "test"
+      # Secret Key ficticia aceita pelo LocalStack
+      AWS_SECRET_ACCESS_KEY: "test"
+      # Regiao AWS padrao do laboratorio
+      AWS_REGION: "us-east-1"
 
       # Store efemero para laboratorio descartavel (em producao: JDBC/PostgreSQL)
       NESSIE_VERSION_STORE_TYPE: "IN_MEMORY"
@@ -26,19 +32,6 @@ services:
       NESSIE_CATALOG_DEFAULT_WAREHOUSE: "silver"
       NESSIE_CATALOG_WAREHOUSES_SILVER_LOCATION: "s3://urbanflow-silver/iceberg"
       NESSIE_CATALOG_WAREHOUSES_GOLD_LOCATION: "s3://urbanflow-gold/iceberg"
-
-      # Endpoint S3 interno via rede bridge do LocalStack (path-style obrigatorio)
-      NESSIE_CATALOG_SERVICE_S3_DEFAULT_OPTIONS_ENDPOINT: "http://localstack-lab:4566"
-      # Regiao AWS padrao usada pelo LocalStack
-      NESSIE_CATALOG_SERVICE_S3_DEFAULT_OPTIONS_REGION: "us-east-1"
-      # Forca URL no formato http://host/bucket/objeto (necessario para LocalStack)
-      NESSIE_CATALOG_SERVICE_S3_DEFAULT_OPTIONS_PATH_STYLE_ACCESS: "true"
-      # Usa credenciais estaticas no formato exigido pelo Nessie 0.99.0
-      NESSIE_CATALOG_SERVICE_S3_DEFAULT_OPTIONS_AUTH_TYPE: "STATIC"
-      # Access Key ficticia aceita pelo LocalStack (definida diretamente para o Nessie)
-      NESSIE_CATALOG_SERVICE_S3_DEFAULT_OPTIONS_ACCESS_KEY_NAME: "test"
-      # Secret Key ficticia aceita pelo LocalStack (definida diretamente para o Nessie)
-      NESSIE_CATALOG_SERVICE_S3_DEFAULT_OPTIONS_ACCESS_KEY_SECRET: "test"
     # Conecta o Nessie a rede externa do LocalStack para enxergar o host localstack-lab
     networks:
       - localstack_net
