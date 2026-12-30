@@ -1,0 +1,48 @@
+# Regras de qualidade Soda Core para a tabela Silver de status das estações
+checks for silver_stg_station_status:
+  # Garante que a tabela não está vazia
+  - row_count > 0
+  # Garante que station_id não possui valores nulos
+  - missing_count(station_id) = 0
+  # Garante que trip_date não possui valores nulos
+  - missing_count(trip_date) = 0
+  # Garante que o número de bicicletas disponíveis nunca seja negativo
+  - min(num_bikes_available) >= 0
+  # Garante que o número de docas disponíveis nunca seja negativo
+  - min(num_docks_available) >= 0
+  # Garante que a taxa de ocupação mínima seja >= 0 (0%)
+  - min(occupancy_rate) >= 0
+  # Garante que a taxa de ocupação máxima seja <= 1 (100%)
+  - max(occupancy_rate) <= 1
+
+# Regras de qualidade Soda Core para a tabela Silver de clima horário
+checks for silver_stg_weather_hourly:
+  # Garante que a tabela não está vazia
+  - row_count > 0
+  # Garante que city não possui valores nulos
+  - missing_count(city) = 0
+  # Garante que trip_date não possui valores nulos
+  - missing_count(trip_date) = 0
+  # Garante que a temperatura mínima está dentro de um limite físico plausível (-50 °C)
+  - min(temperature_c) >= -50
+  # Garante que a temperatura máxima está dentro de um limite físico plausível (60 °C)
+  - max(temperature_c) <= 60
+  # Garante que a precipitação nunca seja negativa
+  - min(precipitation_mm) >= 0
+
+# Regras de qualidade Soda Core para a tabela Gold agregada diária
+checks for gold_mart_daily_mobility_weather:
+  # Garante que a tabela não está vazia
+  - row_count > 0
+  # Garante que trip_date não possui valores nulos
+  - missing_count(trip_date) = 0
+  # Garante unicidade da chave diária (sem datas duplicadas)
+  - duplicate_count(trip_date) = 0
+  # Garante que exista pelo menos 1 estação ativa por dia
+  - min(active_stations) > 0
+  # Garante que o total diário de bicicletas disponíveis nunca seja negativo
+  - min(total_bikes_available) >= 0
+  # Garante que a taxa média de ocupação mínima seja >= 0 (0%)
+  - min(avg_occupancy_rate) >= 0
+  # Garante que a taxa média de ocupação máxima seja <= 1 (100%)
+  - max(avg_occupancy_rate) <= 1

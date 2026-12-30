@@ -1,8 +1,5 @@
 """Assets Dagster orquestrando o fluxo Write-Audit-Publish (WAP) no Lakehouse UrbanFlow."""
 
-# Permite anotações de tipo modernas como strings (compatibilidade entre versões do Python)
-from __future__ import annotations
-
 # Módulo para acessar/copiar variáveis de ambiente do sistema operacional
 import os
 # Módulo para executar comandos externos (como o CLI do dbt)
