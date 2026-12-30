@@ -1,0 +1,15 @@
+# Versão do formato de configuração de fontes do dbt (versão 2 é o padrão atual)
+version: 2
+
+# Lista de fontes de dados externas (já carregadas no DuckDB pelo bronze_loader.py)
+sources:
+  # Nome lógico da fonte usada em {{ source('bronze', '...') }} nos modelos Silver
+  - name: bronze
+    # Nome real do schema no banco DuckDB onde as tabelas brutas residem
+    schema: bronze
+    # Lista de tabelas disponíveis dentro do schema bronze
+    tables:
+      # Tabela bruta com o status das estações Citi Bike
+      - name: raw_station_status
+      # Tabela bruta com os dados climáticos horários (Open-Meteo)
+      - name: raw_weather_hourly
