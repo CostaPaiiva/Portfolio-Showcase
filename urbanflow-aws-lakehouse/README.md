@@ -35,7 +35,7 @@ Projeto de Lakehouse em arquitetura **Medallion** (`bronze`, `silver`, `gold`) c
 - [`Dockerfile`](ingestion/Dockerfile): imagem enxuta `python:3.12-slim` executando como usuário não-root (`urbanflow`).
 
 ### 4. Lakehouse, Catálogo Nessie e WAP (`lakehouse/` + `docker-compose.yml`)
-- [`docker-compose.yml`](docker-compose.yml): orquestra o catálogo **Project Nessie** (`ghcr.io/projectnessie/nessie:0.99.0`, API Iceberg REST + branches Git-like, `IN_MEMORY`, limite `512m` e heap `-Xmx320m`, warehouses `silver` e `gold` no LocalStack) e o serviço opcional **`lakehouse`** (via `profiles: [lakehouse]`, limite `1024m`).
+- [`docker-compose.yml`](docker-compose.yml): orquestra o catálogo **Project Nessie** (`ghcr.io/projectnessie/nessie:0.99.0`, API Iceberg REST + branches Git-like, `IN_MEMORY`, limite `512m` e heap `-Xmx320m`, warehouses `silver` e `gold` no LocalStack com auth S3 `APPLICATION_GLOBAL` via `JAVA_TOOL_OPTIONS`) e o serviço opcional **`lakehouse`** (via `profiles: [lakehouse]`, limite `1024m`).
 - [`__init__.py`](lakehouse/__init__.py): define `lakehouse` como pacote Python.
 - [`requirements.txt`](lakehouse/requirements.txt): dependências do motor e pipeline (`boto3`, `requests`, `duckdb`, `pyiceberg[pyarrow]`, `dbt-duckdb`, `soda-core-duckdb`, `dagster`).
 - [`Dockerfile`](lakehouse/Dockerfile): imagem enxuta `python:3.11-slim` que reutiliza `ingestion/aws_session.py` (STS/Secrets Manager) e executa como usuário não-root (`urbanflow`).
@@ -44,11 +44,28 @@ Projeto de Lakehouse em arquitetura **Medallion** (`bronze`, `silver`, `gold`) c
 ### 5. Camada de Transformação (`lakehouse/bronze_loader.py` + `lakehouse/transformation/`)
 - [`bronze_loader.py`](lakehouse/bronze_loader.py): lê arquivos NDJSON (`.jsonl`) da camada **Bronze** no S3 via credenciais temporárias STS (`urbanflow-transformer-role`) e materializa as tabelas `bronze.raw_station_status` e `bronze.raw_weather_hourly` no DuckDB usando `read_json_auto(..., union_by_name = true)`.
 - [`dbt_project.yml`](lakehouse/transformation/dbt_project.yml): configuração principal do projeto dbt `urbanflow_lakehouse`, definindo materialização como tabela física nos schemas `silver` e `gold`.
+- [`profiles.yml`](lakehouse/transformation/profiles.yml): configura o profile `urbanflow` com target `wap` conectando ao arquivo DuckDB definido em `URBANFLOW_DUCKDB_PATH` (padrão `/tmp/urbanflow_wap.duckdb`).
 - [`generate_schema_name.sql`](lakehouse/transformation/macros/generate_schema_name.sql): macro que sobrescreve o padrão do dbt para manter os nomes exatos de schema (`silver`, `gold`) sem prefixar o `target.schema`.
+- [`sources.yml`](lakehouse/transformation/models/sources.yml): declara as tabelas brutas da camada `bronze` consumidas pelos modelos Silver.
 - [`stg_station_status.sql`](lakehouse/transformation/models/silver/stg_station_status.sql): modelo **Silver** que tipa, filtra registros inválidos, deduplica por `(station_id, trip_date)` e calcula `total_capacity` e `occupancy_rate`.
 - [`stg_weather_hourly.sql`](lakehouse/transformation/models/silver/stg_weather_hourly.sql): modelo **Silver** que padroniza `city`, tipa e deduplica dados climáticos horários e classifica `weather_condition` (`rain`, `freezing`, `clear_or_cloudy`).
 - [`mart_daily_mobility_weather.sql`](lakehouse/transformation/models/gold/mart_daily_mobility_weather.sql): modelo **Gold** que agrega mobilidade e clima por `trip_date` via `LEFT JOIN`, criando a flag `is_rainy_day`.
 - [`schema.yml`](lakehouse/transformation/models/schema.yml): documentação e testes de qualidade de dados (`not_null` e `unique`) para os modelos Silver e Gold.
+
+### 6. Qualidade de Dados com Soda Core (`lakehouse/quality/`)
+- [`checks.yml`](lakehouse/quality/checks.yml): define **20 checks SodaCL** distribuídos entre `silver_stg_station_status` (7 checks), `silver_stg_weather_hourly` (6 checks) e `gold_mart_daily_mobility_weather` (7 checks) validando volume, nulidade, unicidade e faixas físicas/de negócio (`occupancy_rate` entre `0` e `1`, temperatura entre `-50` e `60 °C`, contagens não negativas).
+- [`audit.py`](lakehouse/quality/audit.py): implementa `run_wap_soda_audit()`, que lê os snapshots **Apache Iceberg** diretamente da branch WAP via PyIceberg/Arrow, carrega em DuckDB em memória e executa o scan do Soda Core; em caso de falha, levanta `RuntimeError` para bloquear o merge na `main`. Suporta `simulate_failure=True` para testes negativos de bloqueio.
+
+### 7. Orquestração Dagster Write–Audit–Publish (`lakehouse/orchestration/`)
+- [`__init__.py`](lakehouse/orchestration/__init__.py): expõe `defs`, `wap_assets` e `wap_pipeline_job` como API pública do pacote.
+- [`wap_assets.py`](lakehouse/orchestration/wap_assets.py): define os **6 assets Dagster** do pipeline WAP em cadeia:
+  1. `wap_branch_setup`: prepara namespaces na `main` e cria a branch temporária `wap_<run_id>` no Nessie.
+  2. `bronze_staged`: carrega os lotes NDJSON da Bronze no DuckDB via credenciais temporárias STS.
+  3. `dbt_silver_gold`: executa os modelos e testes dbt gerando as camadas Silver e Gold no DuckDB.
+  4. `iceberg_wap_write`: exporta `silver.stg_station_status`, `silver.stg_weather_hourly` e `gold.mart_daily_mobility_weather` em formato **Apache Iceberg** na branch WAP.
+  5. `soda_quality_audit`: roda `run_wap_soda_audit()` sobre os snapshots Iceberg da branch WAP; em caso de reprovação, remove a branch temporária e interrompe o pipeline antes do publish (`WapAuditConfig.simulate_audit_failure` permite simular violação).
+  6. `nessie_publish_main`: realiza o merge atômico da branch WAP na `main` somente após aprovação da auditoria.
+- [`run_wap.py`](lakehouse/orchestration/run_wap.py): executor CLI em processo único (baixo consumo de RAM) com saída estruturada em JSON (`PUBLISHED` / `BLOCKED`) e flag `--simulate-audit-failure` (exit code `1` quando bloqueado).
 
 ---
 
@@ -88,3 +105,16 @@ docker compose up -d nessie
 # Construir a imagem do servico opcional lakehouse
 docker compose --profile lakehouse build lakehouse
 ```
+
+### Pipeline WAP (Dagster + dbt + Iceberg/Nessie + Soda Core)
+
+```bash
+# Execução normal (publica na branch main após aprovação dos 20 checks Soda Core)
+docker compose run --rm lakehouse python -m lakehouse.orchestration.run_wap
+
+# Teste negativo de bloqueio WAP (deve falhar com exit code 1, status BLOCKED,
+# manter o hash da branch main inalterado e remover a branch temporária wap_*)
+docker compose run --rm lakehouse python -m lakehouse.orchestration.run_wap --simulate-audit-failure
+```
+
+> **Status validado:** o teste negativo `--simulate-audit-failure` já foi executado e validado — o asset `soda_quality_audit` detectou a violação (`gold_mart_daily_mobility_weather: max(avg_occupancy_rate) <= 1 (fail)`), bloqueou a execução de `nessie_publish_main`, retornou `"status": "BLOCKED"` com exit code `1` e deixou apenas a branch `main` ativa no Nessie.
