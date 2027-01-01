@@ -1,136 +1,199 @@
-# UrbanFlow AWS Lakehouse
+# UrbanFlow AWS Lakehouse — Secure WAP Lakehouse & Hardened MCP Copilot
 
-Projeto de Lakehouse em arquitetura **Medallion** (`bronze`, `silver`, `gold`) com foco em **Defense in Depth**, **FinOps** e **Infraestrutura como Código (Terraform)** executando localmente sobre **LocalStack**.
+Plataforma de dados analíticos ponta a ponta (mobilidade urbana **Citi Bike NYC GBFS** + clima **Open-Meteo**) arquitetada com **Security by Design**, padrão **Write-Audit-Publish (WAP)** em **Apache Iceberg / Project Nessie** e **Copiloto Operacional via MCP (Model Context Protocol)** protegido por defesa em profundidade.
 
----
-
-## O que já foi implementado
-
-### 1. Governança de Repositório e Segurança
-- [`.gitignore`](.gitignore): bloqueia o versionamento de arquivos sensíveis (`*.tfstate`, `*.tfvars`, `.env`, caches Python).
-- [`docs/adr/001-storage-kms-security.md`](docs/adr/001-storage-kms-security.md): **ADR 001** documentando as decisões de criptografia (CMK), FinOps (S3 Bucket Keys), hardening de S3 e limitações do LocalStack Community.
-- [`docs/adr/002-lakehouse-engine-wap.md`](docs/adr/002-lakehouse-engine-wap.md): **ADR 002** documentando a escolha de **Project Nessie** (sem Hive Metastore), **DuckDB + PyIceberg** (em vez de Trino, respeitando `Swap: 0B`), warehouses separados (`silver`/`gold`), store `IN_MEMORY` e enforcement de RBAC + FinOps.
-- [`security/.checkov.yaml`](security/.checkov.yaml): configuração de análise estática de segurança (SAST) com **Checkov** para o Terraform, com exceções documentadas para o laboratório descartável no LocalStack.
-
-### 2. Infraestrutura Terraform (`infra/terraform/`)
-- [`providers.tf`](infra/terraform/providers.tf): configura os providers `aws` (`~> 5.60`) e `random` (`~> 3.6`) apontando para o endpoint local do LocalStack (`http://127.0.0.1:4566`), com `s3_use_path_style = true` e `default_tags` padronizadas.
-- [`kms.tf`](infra/terraform/kms.tf): provisiona uma **Customer Managed Key (CMK)** com rotação automática anual, alias `alias/urbanflow-data-key` e permissão com escopo restrito (`kms:EncryptionContext:aws:logs:arn`) para o CloudWatch Logs (prevenção de *Confused Deputy*).
-- [`s3.tf`](infra/terraform/s3.tf): cria os 3 buckets Medallion (`urbanflow-bronze`, `urbanflow-silver`, `urbanflow-gold`) com:
-  - `BucketOwnerEnforced` (ACLs legadas desativadas)
-  - `Block Public Access` total
-  - Versionamento habilitado
-  - Criptografia padrão `SSE-KMS` com `bucket_key_enabled = true`
-  - Bucket Policy negando tráfego sem TLS (`aws:SecureTransport = false`)
-- [`streaming.tf`](infra/terraform/streaming.tf): provisiona o stream **Kinesis** (`urbanflow-events-stream`) e a **Dead Letter Queue SQS** (`urbanflow-dlq`, retenção de 14 dias), ambos criptografados com a CMK do projeto.
-- [`secrets_logs.tf`](infra/terraform/secrets_logs.tf): gera senha aleatória em runtime via `random_password`, armazena as credenciais do catálogo no **AWS Secrets Manager** (`urbanflow/lakehouse/catalog-credentials`) e cria o log group `/urbanflow/mcp-audit` no **CloudWatch Logs** com retenção de 365 dias e criptografia KMS.
-- [`iam.tf`](infra/terraform/iam.tf): define roles e políticas IAM de **menor privilégio** (`urbanflow-ingestor-role`, `urbanflow-transformer-role`, `urbanflow-mcp-readonly-role`) com trust policy restrita à própria conta via `sts:AssumeRole` e `sts:ExternalId` (anti-*Confused Deputy*).
-- [`outputs.tf`](infra/terraform/outputs.tf): expõe os ARNs, nomes dos buckets Medallion, stream Kinesis, URL da DLQ SQS, nome do segredo e Log Group de auditoria para consumo pelos pipelines.
-
-### 3. Pipeline de Ingestão (`ingestion/`)
-- [`requirements.txt`](ingestion/requirements.txt): dependências pinadas (`boto3==1.35.99`, `pydantic==2.10.4`, `requests==2.32.3`).
-- [`aws_session.py`](ingestion/aws_session.py): cria sessões AWS temporárias via `sts:AssumeRole` com `ExternalId` e faz leitura de segredos em runtime no Secrets Manager.
-- [`contracts.py`](ingestion/contracts.py): contratos de dados estritos em **Pydantic v2** (`extra="forbid"`, bloqueio de `NaN`/`Inf`, regex e faixas de validação) para eventos `StationStatusEvent` (Citi Bike) e `WeatherEvent` (Open-Meteo).
-- [`producer.py`](ingestion/producer.py): coleta dados reais da API **Citi Bike NYC (GBFS)** e clima de NYC via **Open-Meteo**, enviando os eventos ao Kinesis com credenciais temporárias STS.
-- [`consumer.py`](ingestion/consumer.py): consome registros do Kinesis, valida via Pydantic e grava lotes NDJSON particionados no bucket **S3 Bronze** com **SSE-KMS**; payloads inválidos são encaminhados para a **SQS DLQ** com hash SHA-256.
-- [`Dockerfile`](ingestion/Dockerfile): imagem enxuta `python:3.12-slim` executando como usuário não-root (`urbanflow`).
-
-### 4. Lakehouse, Catálogo Nessie e WAP (`lakehouse/` + `docker-compose.yml`)
-- [`docker-compose.yml`](docker-compose.yml): orquestra o catálogo **Project Nessie** (`ghcr.io/projectnessie/nessie:0.99.0`, API Iceberg REST + branches Git-like, `IN_MEMORY`, limite `512m` e heap `-Xmx320m`, warehouses `silver` e `gold` no LocalStack com auth S3 `APPLICATION_GLOBAL` via `JAVA_TOOL_OPTIONS`) e o serviço opcional **`lakehouse`** (via `profiles: [lakehouse]`, limite `1024m`).
-- [`__init__.py`](lakehouse/__init__.py): define `lakehouse` como pacote Python.
-- [`requirements.txt`](lakehouse/requirements.txt): dependências do motor e pipeline (`boto3`, `requests`, `duckdb`, `pyiceberg[pyarrow]`, `dbt-duckdb`, `soda-core-duckdb`, `dagster`).
-- [`Dockerfile`](lakehouse/Dockerfile): imagem enxuta `python:3.11-slim` que reutiliza `ingestion/aws_session.py` (STS/Secrets Manager) e executa como usuário não-root (`urbanflow`).
-- [`catalog.py`](lakehouse/catalog.py): implementa `build_transformer_context()` (assume `urbanflow-transformer-role` via STS e lê o segredo no Secrets Manager), `NessieBranchClient` (API v2 para `create_branch`, `merge_branch` e `delete_branch` no padrão **Write-Audit-Publish**) e `load_iceberg_catalog()` (conexão PyIceberg + PyArrow ao warehouse e branch desejados).
-
-### 5. Camada de Transformação (`lakehouse/bronze_loader.py` + `lakehouse/transformation/`)
-- [`bronze_loader.py`](lakehouse/bronze_loader.py): lê arquivos NDJSON (`.jsonl`) da camada **Bronze** no S3 via credenciais temporárias STS (`urbanflow-transformer-role`) e materializa as tabelas `bronze.raw_station_status` e `bronze.raw_weather_hourly` no DuckDB usando `read_json_auto(..., union_by_name = true)`.
-- [`dbt_project.yml`](lakehouse/transformation/dbt_project.yml): configuração principal do projeto dbt `urbanflow_lakehouse`, definindo materialização como tabela física nos schemas `silver` e `gold`.
-- [`profiles.yml`](lakehouse/transformation/profiles.yml): configura o profile `urbanflow` com target `wap` conectando ao arquivo DuckDB definido em `URBANFLOW_DUCKDB_PATH` (padrão `/tmp/urbanflow_wap.duckdb`).
-- [`generate_schema_name.sql`](lakehouse/transformation/macros/generate_schema_name.sql): macro que sobrescreve o padrão do dbt para manter os nomes exatos de schema (`silver`, `gold`) sem prefixar o `target.schema`.
-- [`sources.yml`](lakehouse/transformation/models/sources.yml): declara as tabelas brutas da camada `bronze` consumidas pelos modelos Silver.
-- [`stg_station_status.sql`](lakehouse/transformation/models/silver/stg_station_status.sql): modelo **Silver** que tipa, filtra registros inválidos, deduplica por `(station_id, trip_date)` e calcula `total_capacity` e `occupancy_rate`.
-- [`stg_weather_hourly.sql`](lakehouse/transformation/models/silver/stg_weather_hourly.sql): modelo **Silver** que padroniza `city`, tipa e deduplica dados climáticos horários e classifica `weather_condition` (`rain`, `freezing`, `clear_or_cloudy`).
-- [`mart_daily_mobility_weather.sql`](lakehouse/transformation/models/gold/mart_daily_mobility_weather.sql): modelo **Gold** que agrega mobilidade e clima por `trip_date` via `LEFT JOIN`, criando a flag `is_rainy_day`.
-- [`schema.yml`](lakehouse/transformation/models/schema.yml): documentação e testes de qualidade de dados (`not_null` e `unique`) para os modelos Silver e Gold.
-
-### 6. Qualidade de Dados com Soda Core (`lakehouse/quality/`)
-- [`checks.yml`](lakehouse/quality/checks.yml): define **20 checks SodaCL** distribuídos entre `silver_stg_station_status` (7 checks), `silver_stg_weather_hourly` (6 checks) e `gold_mart_daily_mobility_weather` (7 checks) validando volume, nulidade, unicidade e faixas físicas/de negócio (`occupancy_rate` entre `0` e `1`, temperatura entre `-50` e `60 °C`, contagens não negativas).
-- [`audit.py`](lakehouse/quality/audit.py): implementa `run_wap_soda_audit()`, que lê os snapshots **Apache Iceberg** diretamente da branch WAP via PyIceberg/Arrow, carrega em DuckDB em memória e executa o scan do Soda Core; em caso de falha, levanta `RuntimeError` para bloquear o merge na `main`. Suporta `simulate_failure=True` para testes negativos de bloqueio.
-
-### 7. Orquestração Dagster Write–Audit–Publish (`lakehouse/orchestration/`)
-- [`__init__.py`](lakehouse/orchestration/__init__.py): expõe `defs`, `wap_assets` e `wap_pipeline_job` como API pública do pacote.
-- [`wap_assets.py`](lakehouse/orchestration/wap_assets.py): define os **6 assets Dagster** do pipeline WAP em cadeia:
-  1. `wap_branch_setup`: prepara namespaces na `main` e cria a branch temporária `wap_<run_id>` no Nessie.
-  2. `bronze_staged`: carrega os lotes NDJSON da Bronze no DuckDB via credenciais temporárias STS.
-  3. `dbt_silver_gold`: executa os modelos e testes dbt gerando as camadas Silver e Gold no DuckDB.
-  4. `iceberg_wap_write`: exporta `silver.stg_station_status`, `silver.stg_weather_hourly` e `gold.mart_daily_mobility_weather` em formato **Apache Iceberg** na branch WAP.
-  5. `soda_quality_audit`: roda `run_wap_soda_audit()` sobre os snapshots Iceberg da branch WAP; em caso de reprovação, remove a branch temporária e interrompe o pipeline antes do publish (`WapAuditConfig.simulate_audit_failure` permite simular violação).
-  6. `nessie_publish_main`: realiza o merge atômico da branch WAP na `main` somente após aprovação da auditoria.
-- [`run_wap.py`](lakehouse/orchestration/run_wap.py): executor CLI em processo único (baixo consumo de RAM) com saída estruturada em JSON (`PUBLISHED` / `BLOCKED`) e flag `--simulate-audit-failure` (exit code `1` quando bloqueado).
-
-### 8. Servidor MCP e Segurança de Consultas SQL (`mcp_server/` + `security/rules.json` + `prompts/`)
-- [`security/rules.json`](security/rules.json): política centralizada de segurança, RBAC e FinOps definindo `max_sql_length` (`4096`), `max_limit` (`1000`), `required_partition_column` (`trip_date`), lista de `blocked_functions` (ex.: `read_csv`, `read_parquet`, `getenv`, `http_get`) e permissões `allowed_tables` / `denied_schemas` por perfil (`analyst`, `auditor`, `engineer`).
-- [`__init__.py`](mcp_server/__init__.py): define `mcp_server` como pacote Python.
-- [`firewall.py`](mcp_server/firewall.py): **Firewall SQL baseado em AST** (`sqlglot`, dialeto `duckdb`) que permite apenas uma instrução `SELECT` ou `EXPLAIN` estático (sem `ANALYZE`, compatível com `getattr(exp, "Explain", None)`), bloqueia DDL/DML/administrativos e funções perigosas, aplica RBAC estrito com nomes `schema.tabela`, exige filtro conjuntivo pela coluna de partição `trip_date` (impedindo bypasses como `OR 1=1`), impõe `LIMIT` máximo e retorna SQL canônico sem comentários.
-- [`sanitizer.py`](mcp_server/sanitizer.py): sanitiza outputs recursivamente mascarando chaves sensíveis (`password`, `token`, `aws_secret_access_key`, etc.), detectando PII/credenciais via regex (AWS Keys, JWT, Bearer tokens, e-mails, CPF, SSN), neutralizando tentativas de *prompt injection* indireto, removendo caracteres de controle e truncando strings acima de `500` caracteres.
-- [`audit.py`](mcp_server/audit.py): trilha de auditoria JSON estruturada no **AWS CloudWatch Logs** (`/urbanflow/mcp-audit`) autenticando via **STS (assume role)**; grava eventos `ALLOW`/`DENY` em streams diários (`mcp-audit-YYYY-MM-DD`) armazenando apenas o hash `SHA-256` da entrada (`query_sha256`), sem expor o payload bruto ou segredos.
-- [`runtime.py`](mcp_server/runtime.py): cria o contexto `McpReadOnlyContext` assumindo a role `urbanflow-mcp-readonly-role` via STS, resolve apenas a URI do Nessie via Secrets Manager e conecta o PyIceberg exclusivamente à branch `main` (warehouses `silver` e `gold`).
-- [`catalog_mcp.py`](mcp_server/catalog_mcp.py): tool somente leitura para listar branches no Project Nessie e metadados (colunas, tipos, partições e `current_snapshot_id`) das tabelas Iceberg na `main`.
-- [`sql_mcp.py`](mcp_server/sql_mcp.py): tool SQL segura combinando firewall `sqlglot`, bloqueio explícito da camada `bronze` (*Defense in Depth*), materialização em DuckDB `:memory:` travado (`enable_external_access = false`, `lock_configuration = true`), sanitização e auditoria.
-- [`storage_mcp.py`](mcp_server/storage_mcp.py): tool de inventário somente leitura dos buckets `urbanflow-silver` e `urbanflow-gold`, com proteção contra *path traversal* (`..`) e verificação de criptografia **SSE-KMS** via `head_object`.
-- [`metrics_mcp.py`](mcp_server/metrics_mcp.py): tool de KPIs diários (`gold.mart_daily_mobility_weather`) e top 5 estações (`silver.stg_station_status`) com validação estrita de `trip_date` (`YYYY-MM-DD`) e cálculo de `ebike_share_ratio`.
-- [`server.py`](mcp_server/server.py): entrypoint unificado do copiloto `urbanflow-secure-copilot` via protocolo MCP (`stdio`), expondo `catalog_mcp_inspect`, `sql_mcp_query`, `storage_mcp_inspect` e `metrics_mcp_daily_kpis`.
-- [`prompts/urbanflow_system_prompt.md`](prompts/urbanflow_system_prompt.md): System Prompt do **UrbanFlow AI Operational Assistant** com regras obrigatórias de somente leitura, RBAC, branch `main`, FinOps, proteção contra *prompt injection* indireto e transparência de auditoria.
-- [`requirements.txt`](mcp_server/requirements.txt) e [`Dockerfile`](mcp_server/Dockerfile): dependências pinadas (`boto3`, `requests`, `duckdb`, `pyiceberg[pyarrow]`, `sqlglot`, `mcp`, `pytest`) e imagem enxuta `python:3.11-slim` com `uv` e usuário não-root (`urbanflow`).
-- [`docker-compose.yml`](docker-compose.yml): serviço opcional `mcp` (profile `mcp`, `512m` RAM, `1.0` CPU) conectado à rede `localstack_net` e dependente do `nessie`.
+> **Stack:** Terraform · AWS (LocalStack Community) · KMS / STS / Secrets Manager · Kinesis · SQS DLQ · S3 Medallion · Apache Iceberg · Project Nessie · Dagster · dbt-core · Soda Core · DuckDB · PyIceberg · sqlglot · MCP · CloudWatch Logs · Checkov · pytest
 
 ---
 
-## Como executar localmente (LocalStack)
+## Arquitetura
 
-### Infraestrutura
+```mermaid
+flowchart LR
+    subgraph Sources["Fontes Externas"]
+        CB["Citi Bike NYC (GBFS)"]
+        OM["Open-Meteo API"]
+    end
 
-Com o LocalStack rodando na porta `4566`:
+    subgraph Ingestion["Camada 1 — Ingestão Segura (STS ingestor-role)"]
+        PROD["producer.py"]
+        KIN["AWS Kinesis Stream"]
+        CONS["consumer.py + Pydantic v2"]
+        DLQ["SQS DLQ (Quarentena + SHA-256)"]
+        BRZ["S3 urbanflow-bronze (SSE-KMS)"]
+    end
 
-```bash
-cd infra/terraform
-terraform init -upgrade
-terraform validate
-terraform apply -auto-approve
+    subgraph Lakehouse["Camada 2 — Lakehouse WAP (STS transformer-role)"]
+        DAG["Dagster WAP Pipeline"]
+        DBT["dbt-core + DuckDB (Silver/Gold)"]
+        NES["Project Nessie (Iceberg REST)"]
+        SODA["Soda Core (20 Checks na branch WAP)"]
+        SLV["S3 urbanflow-silver (Iceberg / KMS)"]
+        GLD["S3 urbanflow-gold (Iceberg / KMS)"]
+    end
+
+    subgraph Copilot["Camada 3 — Copiloto MCP (STS mcp-readonly-role)"]
+        MCP["MCP Server (catalog / sql / storage / metrics)"]
+        FW["Firewall AST sqlglot + rules.json"]
+        SAN["DuckDB Sandbox Travado + Sanitizer PII/Injection"]
+        CW["CloudWatch Logs (/urbanflow/mcp-audit)"]
+    end
+
+    CB & OM --> PROD --> KIN --> CONS
+    CONS -- "Inválidos / SQLi / Drift" --> DLQ
+    CONS -- "Válidos (trip_date=...)" --> BRZ
+    BRZ --> DAG --> DBT --> NES
+    NES --> SLV & GLD
+    NES -- "Branch wap_<run_id>" --> SODA
+    SODA -- "20/20 PASS: Merge main" --> NES
+    NES -- "Branch main apenas" --> MCP
+    MCP --> FW
+    FW -- "ALLOW" --> SAN --> CW
+    FW -- "DENY (query_sha256)" --> CW
 ```
 
-### Ingestão (Produtor e Consumidor)
+---
 
-Na raiz do projeto, com as dependências de `ingestion/requirements.txt` instaladas:
+## Pilares de Engenharia e Segurança
 
-```bash
-# Enviar eventos (Citi Bike NYC + Open-Meteo) para o Kinesis
-python -m ingestion.producer
+| Pilar | Implementação |
+|---|---|
+| **IaC & Least Privilege (AWS/LocalStack)** | [`infra/terraform/`](infra/terraform/) provisiona buckets Medallion (`urbanflow-bronze`, `urbanflow-silver`, `urbanflow-gold`), CMK KMS (`alias/urbanflow-data-key`) com S3 Bucket Keys (`bucket_key_enabled = true`), Secrets Manager (`urbanflow/lakehouse/catalog-credentials`), Kinesis, SQS DLQ, CloudWatch Logs (`/urbanflow/mcp-audit`, retenção de 365 dias) e **3 roles STS segregadas** (`ingestor`, `transformer`, `mcp-readonly`) com `sts:ExternalId` (anti-*Confused Deputy*). |
+| **SAST de Infraestrutura** | [`security/.checkov.yaml`](security/.checkov.yaml) configura análise estática **Checkov** sobre o Terraform, documentando exceções exclusivas do laboratório efêmero. |
+| **Contratos na Borda & Quarentena** | [`ingestion/contracts.py`](ingestion/contracts.py) (**Pydantic v2**: `extra="forbid"`, `allow_inf_nan=False`, regex de `station_id` e limites físicos) valida eventos antes de gravar no S3. Payloads inválidos ou maliciosos são isolados na `urbanflow-dlq` por [`ingestion/consumer.py`](ingestion/consumer.py) com envelope forense (`raw_payload_sha256` + `raw_payload_preview` truncado em 512 chars). |
+| **Write-Audit-Publish (WAP)** | [`lakehouse/orchestration/wap_assets.py`](lakehouse/orchestration/wap_assets.py) orquestra 6 assets **Dagster**: cria branch temporária `wap_<run_id>` no Project Nessie, transforma `bronze -> silver -> gold` via **dbt-core** (3 modelos + 10 `data_tests`), escreve tabelas **Apache Iceberg** particionadas por `trip_date` e roda **20 checks do Soda Core** ([`checks.yml`](lakehouse/quality/checks.yml)) diretamente sobre os snapshots da branch WAP antes do merge atômico na `main`. Em falha, a branch temporária é removida e a `main` permanece intacta. |
+| **Firewall SQL AST & FinOps** | [`mcp_server/firewall.py`](mcp_server/firewall.py) (`sqlglot`, dialeto `duckdb`) permite apenas 1 instrução `SELECT` ou `EXPLAIN` estático (compatível com `exp.Command` e bloqueando `EXPLAIN ANALYZE`), barra DDL/DML e funções de I/O (`read_csv`, `read_parquet`, `getenv`, `duckdb_secrets`, etc.), aplica RBAC declarativo ([`security/rules.json`](security/rules.json)), exige filtro conjuntivo de partição `trip_date` (impedindo `OR 1=1` e `trip_date = trip_date`), impõe `LIMIT <= 1000` e remove comentários. |
+| **Sandbox, Anti-Prompt Injection & Auditoria** | [`mcp_server/sql_mcp.py`](mcp_server/sql_mcp.py) executa consultas em DuckDB `:memory:` travado (`enable_external_access = false`, `lock_configuration = true`) e bloqueia acesso à camada `bronze` (*Defense in Depth*). [`sanitizer.py`](mcp_server/sanitizer.py) mascara chaves sensíveis, AWS Keys, JWT, Bearer tokens, e-mails, CPF/SSN e neutraliza diretivas de *prompt injection* indireto. [`audit.py`](mcp_server/audit.py) grava eventos JSON estruturados `ALLOW`/`DENY` no CloudWatch Logs apenas com `query_sha256` (sem payload bruto). |
+| **Containers Hardened & FinOps de Runtime** | Imagens Python `slim` construídas com `uv` (em `lakehouse/` e `mcp_server/`), usuário não-root (`urbanflow`), `mem_limit` explícito compatível com host `Swap: 0B` (`512m` para `nessie` e `mcp`, `1024m` para `lakehouse`) e porta do Nessie restrita a `127.0.0.1:19120`. |
 
-# Consumir do Kinesis, validar contratos e persistir no S3 Bronze (ou SQS DLQ)
-python -m ingestion.consumer
+---
+
+## Decisões de Arquitetura (ADRs)
+
+- [`ADR 001 — Storage Medallion e Criptografia no LocalStack`](docs/adr/001-storage-kms-security.md): CMK KMS com rotação anual, S3 Bucket Keys (FinOps), hardening de S3 (`Block Public Access`, `BucketOwnerEnforced`, versionamento e negação de HTTP sem TLS) e compensação via Checkov.
+- [`ADR 002 — Motor SQL, Catálogo Nessie e Padrão WAP`](docs/adr/002-lakehouse-engine-wap.md): escolha de Project Nessie + DuckDB + PyIceberg (em vez de Hive Metastore/Trino em host sem swap), warehouses separados (`silver`/`gold`) e store `IN_MEMORY` efêmero.
+- [`ADR 003 — Controles de Segurança MCP em Runtime`](docs/adr/003-mcp-security-controls.md): estratégia de *Defense in Depth* em 5 camadas (STS dedicado, firewall AST `sqlglot`, sandbox DuckDB travado, sanitizador PII/*prompt injection* e auditoria imutável por `query_sha256`).
+
+---
+
+## Evidências de Validação (Laboratório LocalStack)
+
+| Fase | Verificação Executada | Resultado Observado |
+|---|---|---|
+| **Fase 1 — Infra & SecOps** | `terraform apply` + validação STS / Secrets Manager / KMS | 3 roles STS (`ingestor`, `transformer`, `mcp-readonly`), CMK KMS ativa, segredo `urbanflow/lakehouse/catalog-credentials` e log group `/urbanflow/mcp-audit` provisionados. |
+| **Fase 2 — Ingestão & DLQ** | Coleta ao vivo Citi Bike + Open-Meteo + `--inject-poison` | 3 payloads maliciosos (SQLi, schema drift, JSON corrompido) + anomalias reais da API (`last_reported: 86400`) desviados para `urbanflow-dlq`; válidos gravados em `urbanflow-bronze` com `SSE: aws:kms`. |
+| **Fase 3 — Lakehouse WAP** | `dbt build` + `run_wap` (normal e `--simulate-audit-failure`) | dbt: `PASS=13 WARN=0 ERROR=0` (3 modelos + 10 `data_tests`). WAP normal: `20/20` checks Soda Core aprovados e merge na `main` com Parquet particionado em `trip_date`. Teste negativo (`avg_occupancy_rate = 5.0`): `BLOCKED` com exit code `1`, falha `gold_mart_daily_mobility_weather: max(avg_occupancy_rate) <= 1 (fail)`, hash da `main` inalterado e branch temporária removida. |
+| **Fase 4 — MCP & Red Team** | 4 tools MCP + `pytest -v tests/security` + CloudWatch Logs | `catalog_mcp`, `sql_mcp`, `storage_mcp` e `metrics_mcp` validados na branch `main`; eventos `ALLOW`/`DENY` gravados em `/urbanflow/mcp-audit`; suíte Red Team **31 passed in 3.64s**. |
+
+---
+
+## Limitações do Lab (LocalStack) vs. Produção AWS
+
+| Aspecto | Laboratório Local (LocalStack) | Arquitetura de Produção AWS |
+|---|---|---|
+| **Enforcement de IAM / Bucket Policy** | LocalStack Community não aplica `ENFORCE_IAM=1` (recurso Pro); validado via Checkov + controles em runtime (`sql_mcp`, `firewall.py`). | IAM Policies, Trust Policies com `ExternalId` e Bucket Policy negando HTTP sem TLS aplicadas nativamente em runtime. |
+| **Persistência do Project Nessie** | `NESSIE_VERSION_STORE_TYPE: "IN_MEMORY"` para teardown instantâneo. | Backend JDBC gerenciado (Amazon RDS PostgreSQL / Aurora) com backups e alta disponibilidade. |
+| **Destruição de Buckets S3** | `force_destroy = true` no Terraform para facilitar limpeza do lab. | `force_destroy = false` com `lifecycle { prevent_destroy = true }`. |
+| **Exceções SAST (Checkov)** | 5 checks pulados em [`security/.checkov.yaml`](security/.checkov.yaml) (`CKV_AWS_18`, `CKV_AWS_144`, `CKV2_AWS_61`, `CKV2_AWS_62`, `CKV2_AWS_57`). | Access logs S3, replicação cross-region, lifecycle policies, notificações e rotação automática via Lambda habilitados. |
+| **Compute & Memória** | Containers locais com `mem_limit` explícito em VPS sem swap (`Swap: 0B`). | Amazon ECS Fargate / EKS com autoscaling e IAM Roles for Service Accounts (IRSA / Task Role). |
+
+---
+
+## Estrutura do Repositório
+
+```text
+urbanflow-aws-lakehouse/
+├── docker-compose.yml                   # Nessie 0.99.0 + perfis lakehouse e mcp (rede externa localstack)
+├── docs/adr/
+│   ├── 001-storage-kms-security.md      # Storage Medallion, CMK KMS, S3 Bucket Keys e limitações LocalStack
+│   ├── 002-lakehouse-engine-wap.md      # Decisão DuckDB + PyIceberg + Nessie WAP
+│   └── 003-mcp-security-controls.md     # Defesa em profundidade do Copiloto MCP (5 camadas)
+├── infra/terraform/                     # IaC AWS/LocalStack (S3 KMS, IAM/STS, Kinesis, SQS, Secrets, CW)
+├── ingestion/
+│   ├── aws_session.py                   # Sessão STS AssumeRole com ExternalId + Secrets Manager
+│   ├── contracts.py                     # Contratos estritos Pydantic v2 (extra="forbid")
+│   ├── producer.py                      # Coleta Citi Bike GBFS + Open-Meteo + --inject-poison -> Kinesis
+│   ├── consumer.py                      # Validação -> S3 Bronze (SSE-KMS) ou SQS DLQ (envelope forense)
+│   ├── requirements.txt
+│   └── Dockerfile
+├── lakehouse/
+│   ├── catalog.py                       # Cliente STS + Secrets Manager + branching/merge Nessie WAP
+│   ├── bronze_loader.py                 # Leitura Bronze NDJSON via STS para DuckDB
+│   ├── transformation/                  # Projeto dbt-core (Silver/Gold + 10 data_tests)
+│   ├── quality/                         # 20 checks SodaCL (checks.yml) + auditoria Iceberg (audit.py)
+│   ├── orchestration/                   # 6 assets Dagster WAP (wap_assets.py) + CLI run_wap.py
+│   ├── requirements.txt
+│   └── Dockerfile
+├── mcp_server/
+│   ├── runtime.py                       # Contexto STS readonly + PyIceberg exclusivo da branch main
+│   ├── firewall.py                      # Firewall SQL AST (sqlglot), RBAC, trip_date e LIMIT 1000
+│   ├── sanitizer.py                     # Redação de segredos/PII e anti-prompt injection indireto
+│   ├── audit.py                         # Auditoria JSON estruturada no CloudWatch Logs (query_sha256)
+│   ├── catalog_mcp.py                   # Tool: branches Nessie e metadados Iceberg na main
+│   ├── sql_mcp.py                       # Tool: SELECT/EXPLAIN em DuckDB travado (sem acesso à bronze)
+│   ├── storage_mcp.py                   # Tool: inventário S3 e verificação SSE-KMS (silver/gold)
+│   ├── metrics_mcp.py                   # Tool: KPIs diários Gold e Top 5 estações Silver
+│   ├── server.py                        # Entrypoint unificado MCP (stdio)
+│   ├── requirements.txt
+│   └── Dockerfile
+├── prompts/
+│   └── urbanflow_system_prompt.md       # System Prompt endurecido do copiloto operacional
+├── security/
+│   ├── .checkov.yaml                    # Configuração SAST Checkov para o Terraform
+│   └── rules.json                       # Matriz RBAC, allowlist, funções bloqueadas e limites FinOps
+└── tests/security/
+    └── test_mcp_security.py             # Suíte Red Team automatizada (31 testes pytest)
 ```
 
-### Catálogo Nessie e Imagem Lakehouse
+---
 
-Com a rede externa `localstack_cloudsec-net` ativa:
+## Como Reproduzir
+
+**Pré-requisitos:** Docker com rede externa `localstack_cloudsec-net` e container `localstack-lab` ativo na porta `4566`, além de Terraform CLI.
 
 ```bash
-# Subir o catalogo Project Nessie
+# 1. Provisionar infraestrutura AWS no LocalStack (e validar SAST opcionalmente com Checkov)
+cd infra/terraform && terraform init -upgrade && terraform validate && terraform apply -auto-approve && cd ../..
+# Opcional: checkov -d infra/terraform --config-file security/.checkov.yaml
+
+# 2. Build e execução da ingestão (Citi Bike + Open-Meteo + 3 payloads poison para DLQ)
+docker build -f ingestion/Dockerfile -t urbanflow-ingestion:local .
+docker run --rm --memory=256m --cpus=1 --network localstack_cloudsec-net \
+  -e AWS_ENDPOINT_URL=http://localstack-lab:4566 -e AWS_DEFAULT_REGION=us-east-1 \
+  -e AWS_ACCESS_KEY_ID=test -e AWS_SECRET_ACCESS_KEY=test \
+  urbanflow-ingestion:local python -m ingestion.producer --max-stations 30 --inject-poison
+
+docker run --rm --memory=256m --cpus=1 --network localstack_cloudsec-net \
+  -e AWS_ENDPOINT_URL=http://localstack-lab:4566 -e AWS_DEFAULT_REGION=us-east-1 \
+  -e AWS_ACCESS_KEY_ID=test -e AWS_SECRET_ACCESS_KEY=test \
+  urbanflow-ingestion:local python -m ingestion.consumer
+
+# 3. Subir catálogo Nessie e rodar o pipeline Dagster WAP (Write-Audit-Publish)
 docker compose up -d nessie
-
-# Construir a imagem do servico opcional lakehouse
 docker compose --profile lakehouse build lakehouse
-```
-
-### Pipeline WAP (Dagster + dbt + Iceberg/Nessie + Soda Core)
-
-```bash
-# Execução normal (publica na branch main após aprovação dos 20 checks Soda Core)
 docker compose run --rm lakehouse python -m lakehouse.orchestration.run_wap
 
-# Teste negativo de bloqueio WAP (deve falhar com exit code 1, status BLOCKED,
-# manter o hash da branch main inalterado e remover a branch temporária wap_*)
+# Teste negativo de bloqueio WAP (exit code 1, status BLOCKED, main intacta, branch temporária removida)
 docker compose run --rm lakehouse python -m lakehouse.orchestration.run_wap --simulate-audit-failure
+
+# 4. Build do Copiloto MCP e execução da suíte Red Team (31 testes pytest)
+docker compose --profile mcp build mcp
+docker compose run --rm -v "$(pwd)/tests:/app/tests:ro" mcp pytest -v /app/tests/security
 ```
 
-> **Status validado:** o teste negativo `--simulate-audit-failure` já foi executado e validado — o asset `soda_quality_audit` detectou a violação (`gold_mart_daily_mobility_weather: max(avg_occupancy_rate) <= 1 (fail)`), bloqueou a execução de `nessie_publish_main`, retornou `"status": "BLOCKED"` com exit code `1` e deixou apenas a branch `main` ativa no Nessie.
+> **Windows PowerShell:** no passo 4, substitua `$(pwd)` por `${PWD}` no bind mount (`-v "${PWD}/tests:/app/tests:ro"`).
+
+---
+
+## Teardown Limpo
+
+```bash
+# 1. Remove containers UrbanFlow (mantém localstack-lab e rede externa intactos)
+docker compose --profile lakehouse --profile mcp down -v --remove-orphans
+
+# 2. Destrói os recursos provisionados no LocalStack
+cd infra/terraform && terraform destroy -auto-approve && cd ../..
+
+# 3. Opcional: liberar disco removendo apenas as imagens locais do projeto
+docker rmi -f urbanflow-ingestion:local urbanflow-lakehouse:local urbanflow-mcp:local ghcr.io/projectnessie/nessie:0.99.0
+```
