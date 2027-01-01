@@ -67,6 +67,13 @@ Projeto de Lakehouse em arquitetura **Medallion** (`bronze`, `silver`, `gold`) c
   6. `nessie_publish_main`: realiza o merge atômico da branch WAP na `main` somente após aprovação da auditoria.
 - [`run_wap.py`](lakehouse/orchestration/run_wap.py): executor CLI em processo único (baixo consumo de RAM) com saída estruturada em JSON (`PUBLISHED` / `BLOCKED`) e flag `--simulate-audit-failure` (exit code `1` quando bloqueado).
 
+### 8. Servidor MCP e Segurança de Consultas SQL (`mcp_server/` + `security/rules.json`)
+- [`security/rules.json`](security/rules.json): política centralizada de segurança, RBAC e FinOps definindo `max_sql_length` (`4096`), `max_limit` (`1000`), `required_partition_column` (`trip_date`), lista de `blocked_functions` (ex.: `read_csv`, `read_parquet`, `getenv`, `http_get`) e permissões `allowed_tables` / `denied_schemas` por perfil (`analyst`, `auditor`, `engineer`).
+- [`__init__.py`](mcp_server/__init__.py): define `mcp_server` como pacote Python.
+- [`firewall.py`](mcp_server/firewall.py): **Firewall SQL baseado em AST** (`sqlglot`, dialeto `duckdb`) que permite apenas uma instrução `SELECT` ou `EXPLAIN` estático (sem `ANALYZE`, compatível com `getattr(exp, "Explain", None)`), bloqueia DDL/DML/administrativos e funções perigosas, aplica RBAC estrito com nomes `schema.tabela`, exige filtro conjuntivo pela coluna de partição `trip_date` (impedindo bypasses como `OR 1=1`), impõe `LIMIT` máximo e retorna SQL canônico sem comentários.
+- [`sanitizer.py`](mcp_server/sanitizer.py): sanitiza outputs recursivamente mascarando chaves sensíveis (`password`, `token`, `aws_secret_access_key`, etc.), detectando PII/credenciais via regex (AWS Keys, JWT, Bearer tokens, e-mails, CPF, SSN), neutralizando tentativas de *prompt injection* indireto, removendo caracteres de controle e truncando strings acima de `500` caracteres.
+- [`audit.py`](mcp_server/audit.py): trilha de auditoria JSON estruturada no **AWS CloudWatch Logs** (`/urbanflow/mcp-audit`) autenticando via **STS (assume role)**; grava eventos `ALLOW`/`DENY` em streams diários (`mcp-audit-YYYY-MM-DD`) armazenando apenas o hash `SHA-256` da entrada (`query_sha256`), sem expor o payload bruto ou segredos.
+
 ---
 
 ## Como executar localmente (LocalStack)
