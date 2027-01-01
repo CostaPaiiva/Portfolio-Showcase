@@ -8,7 +8,9 @@ Plataforma de dados analíticos ponta a ponta (mobilidade urbana **Citi Bike NYC
 
 ## Arquitetura
 
-![Arquitetura UrbanFlow AWS Lakehouse — Secure WAP Lakehouse & Hardened MCP Copilot](docs/screenshots/architecture-banner.jpeg)
+![Arquitetura animada UrbanFlow AWS Lakehouse — Secure WAP Lakehouse & Hardened MCP Copilot](docs/screenshots/architecture-demo.gif)
+
+> Versão estática em alta resolução: [`architecture-banner.jpeg`](docs/screenshots/architecture-banner.jpeg)
 
 <details>
 <summary>Ver diagrama em Mermaid (código versionável)</summary>
