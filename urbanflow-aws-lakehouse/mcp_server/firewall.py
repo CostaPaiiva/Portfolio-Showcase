@@ -3,6 +3,7 @@
 from __future__ import annotations # Habilita avaliacao adiada de anotacoes de tipo (Python 3.7+)
 
 import json # Importa o modulo padrao para leitura e manipulacao de arquivos JSON
+import re # Importa o modulo de expressoes regulares para detectar EXPLAIN ANALYZE
 from dataclasses import dataclass # Importa o decorador dataclass para criar classes de dados imutaveis
 from pathlib import Path # Importa Path para manipulacao segura e multiplataforma de caminhos de arquivo
 from typing import Any # Importa o tipo generico Any para anotacoes de dicionarios dinamicos
@@ -193,11 +194,41 @@ def validate_and_rewrite_sql( # Funcao principal que valida e reescreve a consul
     target_query: exp.Expr = root # Define a consulta alvo inicial como o proprio no raiz
 
     explain_cls = getattr(exp, "Explain", None) # Obtem a classe Explain de forma segura conforme a versao do sqlglot
-    if explain_cls is not None and isinstance(root, explain_cls): # Verifica se a instrucao e um EXPLAIN
+    if explain_cls is not None and isinstance(root, explain_cls): # Verifica se a instrucao e um EXPLAIN tipado
         if root.args.get("analyze"): # Verifica se possui a flag ANALYZE (que executa a query)
-            raise SqlFirewallError("EXPLAIN_ANALYZE_DENIED", "EXPLAIN ANALYZE nao e permitido (somente EXPLAIN estatico).") # Bloqueia EXPLAIN ANALYZE
+            raise SqlFirewallError( # Bloqueia EXPLAIN ANALYZE
+                "EXPLAIN_ANALYZE_DENIED", # Codigo de erro
+                "EXPLAIN ANALYZE nao e permitido (somente EXPLAIN estatico).", # Mensagem descritiva
+            ) # Fim do raise
         statement_type = "EXPLAIN" # Atualiza o tipo da instrucao para EXPLAIN
         target_query = root.this # Aponta a validacao para a consulta dentro do EXPLAIN
+        root = target_query # Atualiza a raiz para validar a consulta interna
+    elif isinstance(root, exp.Command) and str(root.this).strip().upper() == "EXPLAIN": # Trata EXPLAIN parseado como exp.Command em versoes do sqlglot
+        inner_raw = ( # Extrai o SQL interno do comando EXPLAIN
+            root.expression.name # Se for literal, usa o atributo name
+            if isinstance(root.expression, exp.Literal) # Verifica se expression e literal
+            else (root.expression.sql(dialect="duckdb") if root.expression else "") # Caso contrario, gera o SQL no dialeto duckdb
+        ) # Fim da extracao de inner_raw
+        inner_sql = inner_raw.strip() # Remove espacos extras nas extremidades
+        if not inner_sql: # Verifica se o EXPLAIN possui uma consulta interna
+            raise SqlFirewallError("EMPTY_QUERY", "EXPLAIN sem consulta interna.") # Rejeita EXPLAIN vazio
+        if re.match(r"^(?:ANALYZE\b|\([^)]*\bANALYZE\b[^)]*\))", inner_sql, flags=re.IGNORECASE): # Detecta EXPLAIN ANALYZE ou EXPLAIN (ANALYZE ...)
+            raise SqlFirewallError( # Bloqueia EXPLAIN ANALYZE
+                "EXPLAIN_ANALYZE_DENIED", # Codigo de erro
+                "EXPLAIN ANALYZE nao e permitido (somente EXPLAIN estatico).", # Mensagem descritiva
+            ) # Fim do raise
+        try: # Tenta fazer o parse da consulta interna
+            inner_parsed = [s for s in sqlglot.parse(inner_sql, read="duckdb") if s is not None] # Converte a consulta interna em AST
+        except ParseError as exc: # Captura erro de sintaxe dentro do EXPLAIN
+            raise SqlFirewallError("PARSE_ERROR", f"SQL invalido dentro de EXPLAIN: {exc}") from exc # Converte em erro do firewall
+        if len(inner_parsed) != 1: # Garante exatamente uma instrucao dentro do EXPLAIN
+            raise SqlFirewallError( # Rejeita multiplas instrucoes
+                "MULTI_STATEMENT", # Codigo de erro
+                f"Apenas uma instrucao por chamada e permitida (recebidas: {len(inner_parsed)}).", # Mensagem detalhada
+            ) # Fim do raise
+        statement_type = "EXPLAIN" # Atualiza o tipo da instrucao para EXPLAIN
+        target_query = inner_parsed[0] # Aponta a validacao para a consulta interna
+        root = target_query # Atualiza a raiz para validar e reescrever a consulta interna
 
     if not isinstance(target_query, (exp.Select, exp.Union)): # Garante que a consulta e apenas SELECT ou UNION
         raise SqlFirewallError( # Bloqueia qualquer outro tipo de instrucao
@@ -282,6 +313,8 @@ def validate_and_rewrite_sql( # Funcao principal que valida e reescreve a consul
             limit_applied = int(limit_node.expression.this) # Registra o valor solicitado
 
     canonical_sql = root.sql(dialect="duckdb", comments=False) # Gera o SQL canonico no dialeto duckdb removendo comentarios
+    if statement_type == "EXPLAIN": # Se a instrucao original era um EXPLAIN
+        canonical_sql = f"EXPLAIN {canonical_sql}" # Recoloca o prefixo EXPLAIN na consulta reescrita
     return FirewallDecision( # Retorna o objeto com a decisao de aprovacao e metadados
         allowed=True, # Indica que a consulta foi aprovada pelo firewall
         sql=canonical_sql, # SQL reescrito e sanitizado
