@@ -7,6 +7,10 @@
 [![Docker](https://img.shields.io/badge/Docker-Hardened-2496ED?style=flat-square&logo=docker&logoColor=white)](https://www.docker.com/)
 [![DevSecOps](https://img.shields.io/badge/DevSecOps-Ruff_%7C_Bandit_%7C_Gitleaks_%7C_Trivy-2EA44F?style=flat-square&logo=githubactions&logoColor=white)](../.github/workflows/ci-devsecops-crypto.yml)
 
+<p align="center">
+  <img src="docs/images/architecture-banner.gif" alt="Arquitetura do Crypto Stream Lakehouse" width="100%" />
+</p>
+
 > **Plataforma de Engenharia de Dados em Tempo Real + DevSecOps** que ingere trades ao vivo da Binance via WebSocket, aplica contratos de dados estritos (**Pydantic**), isola *poison pills* em **Quarentena + Dead Letter Queue (DLQ)**, persiste micro-batches colunares em **Parquet (Snappy)** no **MinIO** e serve janelas analíticas de 1 minuto (**OHLCV + VWAP**) no **PostgreSQL** — com infraestrutura *hardened* e esteira automatizada de segurança.
 
 ---
