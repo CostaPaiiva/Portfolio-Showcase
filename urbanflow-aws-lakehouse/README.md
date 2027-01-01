@@ -8,6 +8,11 @@ Plataforma de dados analíticos ponta a ponta (mobilidade urbana **Citi Bike NYC
 
 ## Arquitetura
 
+![Arquitetura UrbanFlow AWS Lakehouse — Secure WAP Lakehouse & Hardened MCP Copilot](docs/screenshots/architecture-banner.jpeg)
+
+<details>
+<summary>Ver diagrama em Mermaid (código versionável)</summary>
+
 ```mermaid
 flowchart LR
     subgraph Sources["Fontes Externas"]
@@ -52,6 +57,8 @@ flowchart LR
     FW -- "DENY (query_sha256)" --> CW
 ```
 
+</details>
+
 ---
 
 ## Pilares de Engenharia e Segurança
@@ -83,7 +90,15 @@ flowchart LR
 | **Fase 1 — Infra & SecOps** | `terraform apply` + validação STS / Secrets Manager / KMS | 3 roles STS (`ingestor`, `transformer`, `mcp-readonly`), CMK KMS ativa, segredo `urbanflow/lakehouse/catalog-credentials` e log group `/urbanflow/mcp-audit` provisionados. |
 | **Fase 2 — Ingestão & DLQ** | Coleta ao vivo Citi Bike + Open-Meteo + `--inject-poison` | 3 payloads maliciosos (SQLi, schema drift, JSON corrompido) + anomalias reais da API (`last_reported: 86400`) desviados para `urbanflow-dlq`; válidos gravados em `urbanflow-bronze` com `SSE: aws:kms`. |
 | **Fase 3 — Lakehouse WAP** | `dbt build` + `run_wap` (normal e `--simulate-audit-failure`) | dbt: `PASS=13 WARN=0 ERROR=0` (3 modelos + 10 `data_tests`). WAP normal: `20/20` checks Soda Core aprovados e merge na `main` com Parquet particionado em `trip_date`. Teste negativo (`avg_occupancy_rate = 5.0`): `BLOCKED` com exit code `1`, falha `gold_mart_daily_mobility_weather: max(avg_occupancy_rate) <= 1 (fail)`, hash da `main` inalterado e branch temporária removida. |
-| **Fase 4 — MCP & Red Team** | 4 tools MCP + `pytest -v tests/security` + CloudWatch Logs | `catalog_mcp`, `sql_mcp`, `storage_mcp` e `metrics_mcp` validados na branch `main`; eventos `ALLOW`/`DENY` gravados em `/urbanflow/mcp-audit`; suíte Red Team **31 passed in 3.64s**. |
+| **Fase 4 — MCP & Red Team** | 4 tools MCP + `pytest -v tests/security` + CloudWatch Logs | `catalog_mcp`, `sql_mcp`, `storage_mcp` e `metrics_mcp` validados na branch `main`; eventos `ALLOW`/`DENY` gravados em `/urbanflow/mcp-audit`; suíte Red Team **31 passed in 8.43s**. |
+
+### Evidências Visuais (Capturas Reais de Execução)
+
+| CloudWatch Audit Logs (`ALLOW`/`DENY` + `query_sha256`) & SQS DLQ | S3 Iceberg/Parquet, Criptografia `SSE-KMS` & Nessie (`main`) |
+|---|---|
+| ![CloudWatch Audit Logs e SQS DLQ](docs/screenshots/01-cloudwatch-audit-dlq.png) | ![Iceberg Parquet, SSE-KMS e Nessie](docs/screenshots/02-iceberg-kms-nessie.png) |
+| **MCP Firewall — Bloqueio RBAC na Bronze (`RBAC_SCHEMA_DENIED`)** | **Suíte Red Team Automatizada (`31 passed in 8.43s`)** |
+| ![Bloqueio RBAC no MCP Firewall](docs/screenshots/03-mcp-firewall-rbac.png) | ![Pytest Red Team 31 passed](docs/screenshots/04-mcp-redteam-pytest.png) |
 
 ---
 
@@ -104,10 +119,12 @@ flowchart LR
 ```text
 urbanflow-aws-lakehouse/
 ├── docker-compose.yml                   # Nessie 0.99.0 + perfis lakehouse e mcp (rede externa localstack)
-├── docs/adr/
-│   ├── 001-storage-kms-security.md      # Storage Medallion, CMK KMS, S3 Bucket Keys e limitações LocalStack
-│   ├── 002-lakehouse-engine-wap.md      # Decisão DuckDB + PyIceberg + Nessie WAP
-│   └── 003-mcp-security-controls.md     # Defesa em profundidade do Copiloto MCP (5 camadas)
+├── docs/
+│   ├── adr/
+│   │   ├── 001-storage-kms-security.md  # Storage Medallion, CMK KMS, S3 Bucket Keys e limitações LocalStack
+│   │   ├── 002-lakehouse-engine-wap.md  # Decisão DuckDB + PyIceberg + Nessie WAP
+│   │   └── 003-mcp-security-controls.md # Defesa em profundidade do Copiloto MCP (5 camadas)
+│   └── screenshots/                     # Banner de arquitetura e capturas reais de execução
 ├── infra/terraform/                     # IaC AWS/LocalStack (S3 KMS, IAM/STS, Kinesis, SQS, Secrets, CW)
 ├── ingestion/
 │   ├── aws_session.py                   # Sessão STS AssumeRole com ExternalId + Secrets Manager
