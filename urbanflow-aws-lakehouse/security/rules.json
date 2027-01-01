@@ -1,0 +1,55 @@
+{
+  "version": "1.0",
+  "max_sql_length": 4096,
+  "max_limit": 1000,
+  "required_partition_column": "trip_date",
+  "blocked_functions": [
+    "read_csv",
+    "read_csv_auto",
+    "read_parquet",
+    "parquet_scan",
+    "read_json",
+    "read_json_auto",
+    "read_ndjson",
+    "read_ndjson_auto",
+    "read_blob",
+    "read_text",
+    "iceberg_scan",
+    "glob",
+    "getenv",
+    "duckdb_secrets",
+    "duckdb_settings",
+    "duckdb_extensions",
+    "pragma_database_list",
+    "system",
+    "http_get"
+  ],
+  "roles": {
+    "analyst": {
+      "allowed_tables": [
+        "silver.stg_station_status",
+        "silver.stg_weather_hourly",
+        "gold.mart_daily_mobility_weather"
+      ],
+      "denied_schemas": ["bronze", "information_schema", "pg_catalog", "main", "temp"]
+    },
+    "auditor": {
+      "allowed_tables": [
+        "silver.stg_station_status",
+        "silver.stg_weather_hourly",
+        "gold.mart_daily_mobility_weather"
+      ],
+      "denied_schemas": ["bronze", "information_schema", "pg_catalog", "main", "temp"]
+    },
+    "engineer": {
+      "allowed_tables": [
+        "bronze.raw_station_status",
+        "bronze.raw_weather_hourly",
+        "silver.stg_station_status",
+        "silver.stg_weather_hourly",
+        "gold.mart_daily_mobility_weather"
+      ],
+      "denied_schemas": ["information_schema", "pg_catalog", "main", "temp"]
+    }
+  }
+}
