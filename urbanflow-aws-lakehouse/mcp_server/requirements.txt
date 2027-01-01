@@ -1,0 +1,7 @@
+boto3>=1.35,<2 # SDK oficial da AWS (STS, S3, Secrets Manager e CloudWatch Logs)
+requests>=2.32,<3 # Cliente HTTP para consultar a API REST do Project Nessie
+duckdb>=1.0,<2 # Motor analitico em memoria usado como sandbox SQL isolado
+pyiceberg[pyarrow]>=0.7,<1 # Leitura de tabelas Apache Iceberg com suporte a PyArrow
+sqlglot>=25,<35 # Parser e reescritor SQL baseado em AST para o firewall
+mcp>=1.2,<2 # SDK oficial do Model Context Protocol para expor as tools
+pytest>=8,<9 # Framework de testes automatizados
