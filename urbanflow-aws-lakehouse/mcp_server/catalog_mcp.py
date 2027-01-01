@@ -47,6 +47,8 @@ def inspect_catalog( # Funcao principal que inspeciona o catalogo Nessie e as ta
         cat = load_main_iceberg_catalog(ctx, warehouse=warehouse) # Carrega o catalogo Iceberg na branch 'main'
         for ns_tuple in cat.list_namespaces(): # Lista todos os namespaces do warehouse
             ns = ns_tuple[0] # Extrai o nome do namespace
+            if ns != warehouse: # Ignora namespaces pertencentes a outros warehouses (evita duplicacao)
+                continue # Pula para o proximo namespace
             for tbl_ident in cat.list_tables(ns): # Lista todas as tabelas dentro do namespace
                 fq_name = f"{tbl_ident[0]}.{tbl_ident[1]}" # Monta o nome qualificado namespace.tabela
                 tbl = cat.load_table(fq_name) # Carrega os metadados da tabela Iceberg
