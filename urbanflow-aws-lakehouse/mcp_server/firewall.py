@@ -192,7 +192,8 @@ def validate_and_rewrite_sql( # Funcao principal que valida e reescreve a consul
     statement_type = "SELECT" # Define o tipo padrao como SELECT
     target_query: exp.Expr = root # Define a consulta alvo inicial como o proprio no raiz
 
-    if isinstance(root, exp.Explain): # Verifica se a instrucao e um EXPLAIN
+    explain_cls = getattr(exp, "Explain", None) # Obtem a classe Explain de forma segura conforme a versao do sqlglot
+    if explain_cls is not None and isinstance(root, explain_cls): # Verifica se a instrucao e um EXPLAIN
         if root.args.get("analyze"): # Verifica se possui a flag ANALYZE (que executa a query)
             raise SqlFirewallError("EXPLAIN_ANALYZE_DENIED", "EXPLAIN ANALYZE nao e permitido (somente EXPLAIN estatico).") # Bloqueia EXPLAIN ANALYZE
         statement_type = "EXPLAIN" # Atualiza o tipo da instrucao para EXPLAIN
