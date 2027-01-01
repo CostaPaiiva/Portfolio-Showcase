@@ -67,12 +67,21 @@ Projeto de Lakehouse em arquitetura **Medallion** (`bronze`, `silver`, `gold`) c
   6. `nessie_publish_main`: realiza o merge atômico da branch WAP na `main` somente após aprovação da auditoria.
 - [`run_wap.py`](lakehouse/orchestration/run_wap.py): executor CLI em processo único (baixo consumo de RAM) com saída estruturada em JSON (`PUBLISHED` / `BLOCKED`) e flag `--simulate-audit-failure` (exit code `1` quando bloqueado).
 
-### 8. Servidor MCP e Segurança de Consultas SQL (`mcp_server/` + `security/rules.json`)
+### 8. Servidor MCP e Segurança de Consultas SQL (`mcp_server/` + `security/rules.json` + `prompts/`)
 - [`security/rules.json`](security/rules.json): política centralizada de segurança, RBAC e FinOps definindo `max_sql_length` (`4096`), `max_limit` (`1000`), `required_partition_column` (`trip_date`), lista de `blocked_functions` (ex.: `read_csv`, `read_parquet`, `getenv`, `http_get`) e permissões `allowed_tables` / `denied_schemas` por perfil (`analyst`, `auditor`, `engineer`).
 - [`__init__.py`](mcp_server/__init__.py): define `mcp_server` como pacote Python.
 - [`firewall.py`](mcp_server/firewall.py): **Firewall SQL baseado em AST** (`sqlglot`, dialeto `duckdb`) que permite apenas uma instrução `SELECT` ou `EXPLAIN` estático (sem `ANALYZE`, compatível com `getattr(exp, "Explain", None)`), bloqueia DDL/DML/administrativos e funções perigosas, aplica RBAC estrito com nomes `schema.tabela`, exige filtro conjuntivo pela coluna de partição `trip_date` (impedindo bypasses como `OR 1=1`), impõe `LIMIT` máximo e retorna SQL canônico sem comentários.
 - [`sanitizer.py`](mcp_server/sanitizer.py): sanitiza outputs recursivamente mascarando chaves sensíveis (`password`, `token`, `aws_secret_access_key`, etc.), detectando PII/credenciais via regex (AWS Keys, JWT, Bearer tokens, e-mails, CPF, SSN), neutralizando tentativas de *prompt injection* indireto, removendo caracteres de controle e truncando strings acima de `500` caracteres.
 - [`audit.py`](mcp_server/audit.py): trilha de auditoria JSON estruturada no **AWS CloudWatch Logs** (`/urbanflow/mcp-audit`) autenticando via **STS (assume role)**; grava eventos `ALLOW`/`DENY` em streams diários (`mcp-audit-YYYY-MM-DD`) armazenando apenas o hash `SHA-256` da entrada (`query_sha256`), sem expor o payload bruto ou segredos.
+- [`runtime.py`](mcp_server/runtime.py): cria o contexto `McpReadOnlyContext` assumindo a role `urbanflow-mcp-readonly-role` via STS, resolve apenas a URI do Nessie via Secrets Manager e conecta o PyIceberg exclusivamente à branch `main` (warehouses `silver` e `gold`).
+- [`catalog_mcp.py`](mcp_server/catalog_mcp.py): tool somente leitura para listar branches no Project Nessie e metadados (colunas, tipos, partições e `current_snapshot_id`) das tabelas Iceberg na `main`.
+- [`sql_mcp.py`](mcp_server/sql_mcp.py): tool SQL segura combinando firewall `sqlglot`, bloqueio explícito da camada `bronze` (*Defense in Depth*), materialização em DuckDB `:memory:` travado (`enable_external_access = false`, `lock_configuration = true`), sanitização e auditoria.
+- [`storage_mcp.py`](mcp_server/storage_mcp.py): tool de inventário somente leitura dos buckets `urbanflow-silver` e `urbanflow-gold`, com proteção contra *path traversal* (`..`) e verificação de criptografia **SSE-KMS** via `head_object`.
+- [`metrics_mcp.py`](mcp_server/metrics_mcp.py): tool de KPIs diários (`gold.mart_daily_mobility_weather`) e top 5 estações (`silver.stg_station_status`) com validação estrita de `trip_date` (`YYYY-MM-DD`) e cálculo de `ebike_share_ratio`.
+- [`server.py`](mcp_server/server.py): entrypoint unificado do copiloto `urbanflow-secure-copilot` via protocolo MCP (`stdio`), expondo `catalog_mcp_inspect`, `sql_mcp_query`, `storage_mcp_inspect` e `metrics_mcp_daily_kpis`.
+- [`prompts/urbanflow_system_prompt.md`](prompts/urbanflow_system_prompt.md): System Prompt do **UrbanFlow AI Operational Assistant** com regras obrigatórias de somente leitura, RBAC, branch `main`, FinOps, proteção contra *prompt injection* indireto e transparência de auditoria.
+- [`requirements.txt`](mcp_server/requirements.txt) e [`Dockerfile`](mcp_server/Dockerfile): dependências pinadas (`boto3`, `requests`, `duckdb`, `pyiceberg[pyarrow]`, `sqlglot`, `mcp`, `pytest`) e imagem enxuta `python:3.11-slim` com `uv` e usuário não-root (`urbanflow`).
+- [`docker-compose.yml`](docker-compose.yml): serviço opcional `mcp` (profile `mcp`, `512m` RAM, `1.0` CPU) conectado à rede `localstack_net` e dependente do `nessie`.
 
 ---
 
